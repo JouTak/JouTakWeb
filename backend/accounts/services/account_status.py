@@ -184,5 +184,6 @@ class AccountStatusService:
 
     @staticmethod
     def require_active(user: User) -> None:
-        # Backward-compat alias
-        AccountStatusService.require_personalized_profile(user)
+        # Backward-compat alias: profile personalization is no longer required
+        # for security and OAuth flows.
+        return

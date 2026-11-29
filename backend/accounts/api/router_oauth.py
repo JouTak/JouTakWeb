@@ -3,7 +3,6 @@ from accounts.api.openapi_params import (
     PROVIDER_OPENAPI_PARAMETER,
 )
 from accounts.api.query_params import optional_str_query
-from accounts.services.account_status import AccountStatusService
 from accounts.services.oauth import OAuthService
 from accounts.services.sessions import SessionService
 from accounts.transport.schemas import (
@@ -57,7 +56,6 @@ def link_provider(
 ) -> OAuthLinkOut:
     SessionService.assert_session_allowed(request)
     SessionService.touch(request, request.auth)
-    AccountStatusService.require_personalized_profile(request.auth)
     next_path = optional_str_query(
         request,
         "next",

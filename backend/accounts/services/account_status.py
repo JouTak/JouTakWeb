@@ -181,4 +181,3 @@ class AccountStatusService:
             error_code=PROFILE_PERSONALIZATION_REQUIRED,
             blocking_reasons=status.get("blocking_reasons", []),
         )
-

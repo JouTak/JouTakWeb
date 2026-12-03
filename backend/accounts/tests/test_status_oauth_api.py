@@ -112,20 +112,27 @@ class AccountStatusAndOAuthApiTests(APITestCase):
         )
 
     @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=True)
-    def test_oauth_link_blocks_incomplete_profile_when_enforced(self) -> None:
+    @patch("accounts.services.oauth.OAuthService.link_provider")
+    def test_oauth_link_allows_incomplete_profile_even_when_enforced(
+        self,
+        link_provider_mock: Mock,
+    ) -> None:
         payload = self.signup_and_auth()
+        link_provider_mock.return_value = {
+            "authorize_url": "/accounts/yandex/login/?process=connect",
+            "method": "POST",
+        }
+
         response = self.client.get(
             self.api("/oauth/link/yandex"),
             **self.auth_headers(payload["session_token"]),
         )
-        self.assertEqual(response.status_code, 403, response.content)
-        data = response.json()
+        self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(
-            data["error_code"], "PROFILE_PERSONALIZATION_REQUIRED"
+            response.json()["authorize_url"],
+            "/accounts/yandex/login/?process=connect",
         )
-        self.assertIn("PROFILE_FIELDS_INCOMPLETE", data["blocking_reasons"])
 
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=False)
     @patch("accounts.services.oauth.OAuthService.link_provider")
     def test_oauth_link_returns_authorize_url_when_allowed(
         self,
@@ -154,7 +161,6 @@ class AccountStatusAndOAuthApiTests(APITestCase):
             next_path="/account/security",
         )
 
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=False)
     @patch("accounts.services.oauth.OAuthService.link_provider")
     def test_oauth_link_sanitizes_unsafe_next_path(
         self,
@@ -178,7 +184,6 @@ class AccountStatusAndOAuthApiTests(APITestCase):
             next_path="/account/security",
         )
 
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=False)
     def test_oauth_link_returns_404_for_unknown_provider(self) -> None:
         payload = self.signup_and_auth()
         response = self.client.get(

@@ -182,8 +182,3 @@ class AccountStatusService:
             blocking_reasons=status.get("blocking_reasons", []),
         )
 
-    @staticmethod
-    def require_active(user: User) -> None:
-        # Backward-compat alias: profile personalization is no longer required
-        # for security and OAuth flows.
-        return

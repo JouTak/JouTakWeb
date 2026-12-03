@@ -37,7 +37,6 @@ def list_providers(request: HttpRequest) -> ProvidersOut:
         200: OAuthLinkOut,
         400: ErrorOut,
         401: ErrorOut,
-        403: ErrorOut,
         404: ErrorOut,
         422: ErrorOut,
     },

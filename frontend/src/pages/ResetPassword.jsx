@@ -14,6 +14,7 @@ import {
   resetPasswordByKey,
 } from "../services/api";
 import { extractErrorMessage } from "../services/errors";
+import { passwordResetNotice } from "../utils/emailDelivery";
 import styles from "./SystemPages.module.css";
 
 function emailOk(value) {
@@ -99,16 +100,9 @@ export default function ResetPassword() {
     setError("");
     try {
       await requestPasswordReset(trimmedEmail);
-      setSuccess(
-        "Если аккаунт с таким email существует, мы отправили письмо со ссылкой для сброса пароля.",
-      );
+      setSuccess(passwordResetNotice);
     } catch (err) {
-      setError(
-        extractErrorMessage(
-          err,
-          "Не удалось отправить письмо для сброса пароля.",
-        ),
-      );
+      setError(extractErrorMessage(err, "Не удалось запросить сброс пароля."));
     } finally {
       setBusy(false);
     }

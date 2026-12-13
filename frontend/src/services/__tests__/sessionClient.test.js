@@ -99,6 +99,29 @@ describe("sessionClient", () => {
     });
   });
 
+  it("keeps the active session on anonymous confirmation and verification-required responses", async () => {
+    const tokens = { session_token: "active", access: "jwt" };
+    tokenStore.set(tokens);
+    const request = vi
+      .spyOn(bareClient, "request")
+      .mockRejectedValueOnce(
+        httpError(401, { meta: { session_token: "anonymous" } }),
+      )
+      .mockRejectedValueOnce(
+        httpError(403, { error_code: "EMAIL_VERIFICATION_REQUIRED" }),
+      );
+    await expect(
+      allauthAppRequest("post", "/auth/email/verify", {
+        includeSession: false,
+      }),
+    ).rejects.toThrow("HTTP 401");
+    await expect(requestWithSession("get", "/auth/me")).rejects.toThrow(
+      "HTTP 403",
+    );
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(tokenStore.get()).toEqual(tokens);
+  });
+
   it("can call allauth app endpoints without stored auth headers", async () => {
     tokenStore.set({ session_token: "session", access: "access-token" });
     const request = vi

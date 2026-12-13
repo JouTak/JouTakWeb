@@ -256,17 +256,17 @@ export async function allauthAppRequest(
     });
 
     const sessionToken = extractSessionToken(response);
-    if (sessionToken) {
+    if (includeSession && sessionToken) {
       setSessionToken(sessionToken, { emit: emitSession });
     }
 
     return response;
   } catch (error) {
     const sessionToken = extractSessionToken(error?.response);
-    if (sessionToken) {
+    if (includeSession && sessionToken) {
       setSessionToken(sessionToken, { emit: emitSession });
     }
-    if (isRevokedSessionError(error)) {
+    if (includeSession && isRevokedSessionError(error)) {
       performHardLogout(HARD_LOGOUT_REASONS.SESSION_UNAUTHORIZED);
     }
     throw error;

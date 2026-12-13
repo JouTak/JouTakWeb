@@ -89,6 +89,7 @@ const {
   announceAuthenticatedSession,
   authenticateMfaCode,
   doLogin,
+  doSignupAndLogin,
   finalizeSessionAuthentication,
   me,
 } = await import("../../services/api");
@@ -255,4 +256,38 @@ it("clears credentials and restores login mode when reopened", () => {
   rerender(modal(true));
   expect(screen.getByLabelText("Email")).toHaveValue("");
   expect(screen.getByLabelText("Пароль")).toHaveValue("");
+});
+
+it("retries the profile without registering twice and preserves the return path", async () => {
+  sessionStorage.clear();
+  vi.clearAllMocks();
+  doSignupAndLogin.mockResolvedValue({ status: "authenticated" });
+  me.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+    profile_state: "basic",
+    email_delivery: { status: "waiting" },
+  });
+  render(
+    <MemoryRouter>
+      <AuthModal open successRedirectTo="/joutak/pay?from=hero#form" />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByText(/Зарегистрируйтесь/));
+  for (const [label, value] of [
+    ["Email", "player@example.com"],
+    ["Пароль", "StrongPass123!"],
+    ["Повторите пароль", "StrongPass123!"],
+  ]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByText("Создать аккаунт"));
+  fireEvent.click(await screen.findByText("Загрузить профиль снова"));
+  expect(await screen.findByText(/ожидает отправки/)).toBeInTheDocument();
+  expect(screen.queryByText(/сервис временно недоступен/)).toBeNull();
+  expect(doSignupAndLogin).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Продолжить" }));
+  expect(announceAuthenticatedSession).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith("/account/complete-registration", {
+    replace: true,
+    state: { next: "/joutak/pay?from=hero#form" },
+  });
 });

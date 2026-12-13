@@ -8,13 +8,20 @@ import {
   PagePanel,
   PageShell,
 } from "../components/ui/PageShell.jsx";
+import { notifyEmailConfirmed } from "../hooks/useEmailRefresh";
 import {
   confirmEmailVerification,
   hasStoredAuth,
   inspectEmailVerification,
 } from "../services/api";
-import { extractErrorMessage } from "../services/errors";
+import { notifyAuthStateChanged } from "../services/auth/tokenStore";
 import styles from "./SystemPages.module.css";
+
+function verificationError(error) {
+  return [400, 404, 410, 422].includes(error?.response?.status)
+    ? "Ссылка подтверждения недействительна или уже устарела."
+    : "Не удалось проверить ссылку. Проверь подключение и открой ссылку ещё раз.";
+}
 
 export default function ConfirmEmail() {
   const location = useLocation();
@@ -30,12 +37,15 @@ export default function ConfirmEmail() {
     return (params.get("key") || "").trim();
   }, [location.search]);
   const isAuthenticated = hasStoredAuth();
-  const accountPath = isAuthenticated ? "/account/security" : "/login";
+  const accountPath = isAuthenticated
+    ? "/account/security#email"
+    : "/login?next=%2Faccount%2Fsecurity%23email";
 
   useEffect(() => {
     let active = true;
 
     async function load() {
+      setSuccess(false);
       if (!key) {
         setError("В ссылке отсутствует ключ подтверждения email.");
         setLoading(false);
@@ -54,12 +64,7 @@ export default function ConfirmEmail() {
         if (!active) {
           return;
         }
-        setError(
-          extractErrorMessage(
-            err,
-            "Ссылка подтверждения недействительна или уже устарела.",
-          ),
-        );
+        setError(verificationError(err));
       } finally {
         if (active) {
           setLoading(false);
@@ -79,13 +84,10 @@ export default function ConfirmEmail() {
     try {
       await confirmEmailVerification(key);
       setSuccess(true);
+      notifyEmailConfirmed();
+      if (isAuthenticated) notifyAuthStateChanged();
     } catch (err) {
-      setError(
-        extractErrorMessage(
-          err,
-          "Не удалось подтвердить email. Попробуйте запросить новое письмо.",
-        ),
-      );
+      setError(verificationError(err));
     } finally {
       setBusy(false);
     }
@@ -106,9 +108,7 @@ export default function ConfirmEmail() {
           </div>
         ) : success ? (
           <>
-            <PageNotice tone="success">
-              Email подтверждён. Теперь аккаунт готов к защищённым сценариям.
-            </PageNotice>
+            <PageNotice tone="success">Почта подтверждена.</PageNotice>
             <PageActions>
               <Button
                 view="action"
@@ -135,7 +135,7 @@ export default function ConfirmEmail() {
                 size="l"
                 onClick={() => navigate(accountPath)}
               >
-                {isAuthenticated ? "Вернуться в аккаунт" : "Ко входу"}
+                {isAuthenticated ? "Запросить новое письмо" : "Войти в аккаунт"}
               </Button>
               <Button view="outlined" size="l" onClick={() => navigate("/")}>
                 На главную

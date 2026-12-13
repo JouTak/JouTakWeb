@@ -2,7 +2,7 @@ import { get as getWebAuthnCredential } from "@github/webauthn-json";
 import { Button, Modal, TextInput, useToaster } from "@gravity-ui/uikit";
 import PropTypes from "prop-types";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   announceAuthenticatedSession,
@@ -18,6 +18,7 @@ import {
 } from "../services/api";
 import { extractErrorMessage } from "../services/errors";
 import { isSafeInternalPath } from "../services/urlSafety";
+import { deliveryMessage, passwordResetNotice } from "../utils/emailDelivery";
 import { markPostSignupPersonalizationSession } from "../utils/personalizationNotice";
 import { needsPersonalization } from "../utils/profileState";
 import styles from "./AuthModal.module.css";
@@ -29,6 +30,9 @@ export default function AuthModal({ open = false, ...props }) {
 function AuthModalContent({ onClose, successRedirectTo = null }) {
   const open = true;
   const navigate = useNavigate();
+  const location = useLocation();
+  const [signupProfile, setSignupProfile] = useState(null);
+  const [exchangePending, setExchangePending] = useState(false);
   const [mode, setMode] = useState("login");
   const [busy, setBusy] = useState(false);
 
@@ -53,27 +57,34 @@ function AuthModalContent({ onClose, successRedirectTo = null }) {
   const toaster = useToaster();
   const isLogin = mode === "login";
   const isResetPassword = mode === "reset-password";
+  const created = mode === "created";
   const isSignup = mode === "signup";
   const isMfa = mode === "mfa";
   const passkeySupported =
     typeof window !== "undefined" && "PublicKeyCredential" in window;
 
   const title = useMemo(() => {
+    if (created) return "Аккаунт создан";
     if (isResetPassword) return "Сброс пароля";
     if (isMfa) return "Подтверждение входа";
     if (isLogin) return "Вход";
     return "Регистрация";
-  }, [isLogin, isMfa, isResetPassword]);
+  }, [created, isLogin, isMfa, isResetPassword]);
 
   const subtitle = useMemo(() => {
+    if (created) return "Подтверждение почты";
     if (isResetPassword) return "Отправим одноразовую ссылку на ваш email.";
     if (isMfa) return "Завершаем защищённый вход в аккаунт.";
     if (isLogin) return "Продолжайте с того места, где остановились.";
     return "Один аккаунт для проектов и событий ITMOcraft.";
-  }, [isLogin, isMfa, isResetPassword]);
+  }, [created, isLogin, isMfa, isResetPassword]);
 
   const safeSuccessRedirectTo = useMemo(() => {
-    if (isSafeInternalPath(successRedirectTo)) return successRedirectTo;
+    if (isSafeInternalPath(successRedirectTo)) {
+      return /^\/login(?:[/?#]|$)/i.test(successRedirectTo)
+        ? "/"
+        : successRedirectTo;
+    }
     return null;
   }, [successRedirectTo]);
 
@@ -175,7 +186,10 @@ function AuthModalContent({ onClose, successRedirectTo = null }) {
         theme: "warning",
       });
       close({ notifyParent: !safeSuccessRedirectTo });
-      navigate("/account/complete-profile", { replace: true });
+      navigate("/account/complete-profile", {
+        replace: true,
+        state: { next: safeSuccessRedirectTo },
+      });
       return;
     }
     if (safeSuccessRedirectTo) {
@@ -203,15 +217,10 @@ function AuthModalContent({ onClose, successRedirectTo = null }) {
     setResetError("");
     try {
       await requestPasswordReset(trimmedEmail);
-      setResetSuccess(
-        "Если аккаунт с таким email существует, мы отправили письмо со ссылкой для сброса пароля.",
-      );
+      setResetSuccess(passwordResetNotice);
     } catch (ex) {
       setResetError(
-        extractErrorMessage(
-          ex,
-          "Не удалось отправить письмо для сброса пароля.",
-        ),
+        extractErrorMessage(ex, "Не удалось запросить сброс пароля."),
       );
     } finally {
       setBusy(false);
@@ -310,50 +319,69 @@ function AuthModalContent({ onClose, successRedirectTo = null }) {
     }
   }
 
+  async function loadSignupProfile() {
+    setBusy(true);
+    try {
+      if (exchangePending) {
+        await finalizeSessionAuthentication();
+        setExchangePending(false);
+      }
+      setSignupProfile(await me());
+    } catch {
+      setSignupProfile(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onSignupSubmit(e) {
     e.preventDefault();
     const err = validateSignup();
     if (err) return toaster.add({ title: err, theme: "warning" });
     setBusy(true);
     try {
-      await doSignupAndLogin({
-        email: suEmail.trim(),
-        password: suPassword,
-      });
-      const profile = await me();
-      announceAuthenticatedSession();
-      toaster.add({
-        title: "Аккаунт создан",
-        content: "Аккаунт создан. Теперь можно продолжить настройку профиля.",
-        theme: "success",
-      });
-      if (needsPersonalization(profile)) {
-        markPostSignupPersonalizationSession();
-        close({ notifyParent: !safeSuccessRedirectTo });
-        navigate("/account/complete-registration", { replace: true });
-        return;
-      }
-      if (safeSuccessRedirectTo) {
-        resetForms();
-        setBusy(false);
-        navigate(safeSuccessRedirectTo, { replace: true });
-        return;
-      }
-      close();
+      await doSignupAndLogin({ email: suEmail.trim(), password: suPassword });
     } catch (ex) {
+      setBusy(false);
+      if (ex.accountCreated) {
+        setExchangePending(true);
+        resetForms();
+        setMode("created");
+        return;
+      }
       toaster.add({
         title: extractErrorMessage(ex, "Ошибка регистрации"),
         theme: "danger",
       });
-    } finally {
-      setBusy(false);
+      return;
+    }
+    resetForms();
+    setMode("created");
+    await loadSignupProfile();
+  }
+
+  function continueSignup() {
+    const personalize = needsPersonalization(signupProfile);
+    if (personalize) markPostSignupPersonalizationSession();
+    announceAuthenticatedSession();
+    close({ notifyParent: !safeSuccessRedirectTo });
+    if (personalize) {
+      const next =
+        safeSuccessRedirectTo ||
+        location.pathname + location.search + location.hash;
+      navigate("/account/complete-registration", {
+        replace: true,
+        state: { next },
+      });
+    } else if (safeSuccessRedirectTo) {
+      navigate(safeSuccessRedirectTo, { replace: true });
     }
   }
 
   return (
     <Modal
       open={open}
-      onClose={close}
+      onClose={created && signupProfile ? continueSignup : close}
       aria-labelledby="auth-modal-title"
       disableBodyScrollLock
       style={{
@@ -374,7 +402,33 @@ function AuthModalContent({ onClose, successRedirectTo = null }) {
           </div>
         </div>
 
-        {isLogin ? (
+        {created ? (
+          <div className={styles.form} aria-live="polite">
+            {busy ? (
+              <p>Загружаем профиль…</p>
+            ) : signupProfile ? (
+              <>
+                <p className={styles.copy}>
+                  {signupProfile.email_verified
+                    ? "Почта подтверждена."
+                    : deliveryMessage(signupProfile.email_delivery, true)}
+                </p>
+                <Button view="action" size="l" onClick={continueSignup}>
+                  Продолжить
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className={styles.error}>
+                  Не удалось загрузить профиль. Повторять регистрацию не нужно.
+                </p>
+                <Button view="action" size="l" onClick={loadSignupProfile}>
+                  Загрузить профиль снова
+                </Button>
+              </>
+            )}
+          </div>
+        ) : isLogin ? (
           <form onSubmit={onLoginSubmit} className={styles.form}>
             <div className={styles.field}>
               <span className={styles.label}>Email</span>

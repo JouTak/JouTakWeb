@@ -79,25 +79,9 @@ export async function changeEmail(new_email) {
   };
 }
 
-export async function resendEmailVerification(target_email = null) {
-  const target =
-    String(target_email || "").trim() ||
-    (await getEmailStatus()).resend_target ||
-    "";
-  if (!target) {
-    return {
-      ok: true,
-      message: "Нет адреса, который требует повторного подтверждения.",
-    };
-  }
-
-  const response = await allauthAppRequest("put", "/account/email", {
-    data: { email: target },
-  });
-  return {
-    ok: response.status === 200,
-    message: "Письмо для подтверждения отправлено.",
-  };
+export async function resendEmailVerification() {
+  const { data } = await sessionPost("/account/email/resend");
+  return data;
 }
 
 export async function getAccountStatus() {

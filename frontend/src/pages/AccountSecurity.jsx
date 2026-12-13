@@ -242,15 +242,6 @@ function AccountSecuritySkeleton() {
   );
 }
 
-function fallbackEmailStatus(profile) {
-  return {
-    email: profile?.email || "",
-    verified: !!profile?.email_verified,
-    pending_email: "",
-    resend_target: "",
-  };
-}
-
 // Session-lifecycle HTTP statuses. 401 = unauthenticated, 410 = session
 // was invalidated server-side (e.g. revoked token). Anything else
 // (5xx, network, CORS) is a transient server problem and must NOT
@@ -335,9 +326,7 @@ export default function AccountSecurity() {
     const profileData = profileResult.value;
     setProfile(profileData);
     setEmailStatus(
-      emailResult.status === "fulfilled"
-        ? emailResult.value
-        : fallbackEmailStatus(profileData),
+      emailResult.status === "fulfilled" ? emailResult.value : null,
     );
     setSessionsPayload(
       sessionsResult.status === "fulfilled"
@@ -426,6 +415,17 @@ export default function AccountSecurity() {
     );
   }
 
+  const emailCard = (
+    <EmailCard
+      profile={profile}
+      pendingAddress={emailStatus?.pending_email}
+      onUpdated={(patch, addresses) => {
+        handleProfileUpdated(patch);
+        if (addresses !== undefined) setEmailStatus(addresses);
+      }}
+    />
+  );
+
   if (needsPersonalization(profile)) {
     return (
       <PageShell
@@ -455,9 +455,7 @@ export default function AccountSecurity() {
             </Button>
           </PageActions>
         </PagePanel>
-        <EmailCard
-          initialStatus={emailStatus || fallbackEmailStatus(profile)}
-        />
+        {emailCard}
         <MfaCard profile={profile} />
       </PageShell>
     );
@@ -472,7 +470,7 @@ export default function AccountSecurity() {
     >
       <AccountHero profile={profile} />
       <ProfileCard profile={profile} onUpdated={handleProfileUpdated} />
-      <EmailCard initialStatus={emailStatus || fallbackEmailStatus(profile)} />
+      {emailCard}
       <PasswordCard identityHint={profile?.email || profile?.username || ""} />
       <MfaCard profile={profile} />
       <SessionsCard initialSessions={sessionsPayload || { sessions: [] }} />

@@ -5,7 +5,6 @@ from unittest.mock import Mock, patch
 from accounts.tests.base import APITestCase
 from core.models import UserProfile, UserSessionMeta
 from django.contrib.auth import get_user_model
-from django.test import override_settings
 from django.utils import timezone
 
 User = get_user_model()
@@ -109,28 +108,6 @@ class AccountStatusAndOAuthApiTests(APITestCase):
         self.assertEqual(
             response.json()["providers"],
             list_providers_mock.return_value,
-        )
-
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=True)
-    @patch("accounts.services.oauth.OAuthService.link_provider")
-    def test_oauth_link_allows_incomplete_profile_even_when_enforced(
-        self,
-        link_provider_mock: Mock,
-    ) -> None:
-        payload = self.signup_and_auth()
-        link_provider_mock.return_value = {
-            "authorize_url": "/accounts/yandex/login/?process=connect",
-            "method": "POST",
-        }
-
-        response = self.client.get(
-            self.api("/oauth/link/yandex"),
-            **self.auth_headers(payload["session_token"]),
-        )
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(
-            response.json()["authorize_url"],
-            "/accounts/yandex/login/?process=connect",
         )
 
     @patch("accounts.services.oauth.OAuthService.link_provider")

@@ -54,7 +54,7 @@
     "react-dom": "^19.2.8",
     "react-icons": "^5.7.0",
     "react-markdown": "10.1.0",
-    "react-router-dom": "7.18.3",
+    "react-router-dom": "^7.18.7",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "unified": "11.0.5"
@@ -109,6 +109,7 @@
     "eslint-plugin-jsx-a11y": {
       "eslint": "$eslint"
     },
-    "minimatch": "^11.0.4"
+    "minimatch": "^11.0.4",
+    "cross-spawn": ">7.1.0"
   }
 }

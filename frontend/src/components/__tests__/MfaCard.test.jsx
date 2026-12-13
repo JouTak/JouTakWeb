@@ -81,7 +81,14 @@ describe("MfaCard", () => {
   });
 
   it("shows a blocked state when email is not verified", async () => {
-    const { findByText } = render(
+    const { getTotpStatus } = await import("../../services/api");
+    getTotpStatus.mockRejectedValueOnce({
+      response: {
+        status: 409,
+        data: { errors: [{ code: "unverified_email" }] },
+      },
+    });
+    const { findByText, rerender } = render(
       <MfaCard
         profile={{
           has_2fa: false,
@@ -97,6 +104,11 @@ describe("MfaCard", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Настроить" })).toBeNull();
+    expect(addToast).not.toHaveBeenCalled();
+    rerender(<MfaCard profile={{ has_2fa: false, email_verified: true }} />);
+    expect(
+      await screen.findByRole("button", { name: "Настроить" }),
+    ).toBeInTheDocument();
   });
 
   it("passes the WebAuthn creation options directly to the browser API", async () => {

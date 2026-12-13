@@ -2,7 +2,7 @@ import "./pay.css";
 
 import { Button, Loader } from "@gravity-ui/uikit";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   PageActions,
@@ -10,12 +10,13 @@ import {
   PagePanel,
   PageShell,
 } from "../../components/ui/PageShell.jsx";
+import { useAuthProfile } from "../../hooks/useAuthProfile";
+import { useEmailRefresh } from "../../hooks/useEmailRefresh";
 import { useThemePreference } from "../../theme/themeContext.js";
 
 const PAYMENT_FORM_URL = "https://forms.yandex.ru/u/6515e3dcd04688fca3cc271b";
 
-export default function Pay() {
-  const navigate = useNavigate();
+function PaymentForm() {
   const { theme } = useThemePreference();
   const [loadedFrameUrl, setLoadedFrameUrl] = useState("");
   const iframeUrl = useMemo(
@@ -28,6 +29,134 @@ export default function Pay() {
     setLoadedFrameUrl(iframeUrl);
   }
 
+  return (
+    <PagePanel className="pay-form-panel">
+      <div className="pay-form-heading">
+        <div>
+          <h2>Форма оплаты</h2>
+          <p>
+            Форма откроется ниже. Если браузер блокирует встроенный контент,
+            используй ссылку «Открыть форму отдельно».
+          </p>
+        </div>
+        <PageNotice tone="info">
+          Платёж оформляется на защищённой странице Яндекс Форм.
+        </PageNotice>
+      </div>
+
+      <a
+        className="pay-external-link"
+        href={PAYMENT_FORM_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Открыть форму отдельно ↗
+      </a>
+      <div className="pay-frame-shell" aria-busy={!frameReady}>
+        {!frameReady && (
+          <div className="pay-frame-loading" aria-live="polite">
+            <Loader size="l" />
+            <span>Загружаем защищённую форму…</span>
+          </div>
+        )}
+        <iframe
+          className="pay"
+          src={iframeUrl}
+          name="ya-form-6515e3dcd04688fca3cc271b"
+          title="Форма оплаты JouTak"
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          sandbox="allow-forms allow-popups allow-same-origin allow-scripts"
+          onLoad={handleFrameLoad}
+        />
+      </div>
+    </PagePanel>
+  );
+}
+
+function PaymentAccess() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { profile, loadingProfile, error, refreshProfile } =
+    useAuthProfile(false);
+  const [opened, setOpened] = useState(false);
+  const blocked =
+    profile?.email_verified === false ||
+    error?.response?.data?.error_code === "EMAIL_VERIFICATION_REQUIRED";
+  useEmailRefresh(refreshProfile, blocked);
+
+  if (loadingProfile)
+    return (
+      <PagePanel>
+        <Loader size="m" />
+      </PagePanel>
+    );
+  if (blocked) {
+    return (
+      <PagePanel className="pay-form-panel">
+        <PageNotice tone="warning">
+          Для оформления проходки нужно подтвердить почту
+        </PageNotice>
+        <PageActions>
+          <Button
+            view="action"
+            size="l"
+            onClick={() => navigate("/account/security#email")}
+          >
+            Перейти в профиль
+          </Button>
+          <Button view="outlined" size="l" onClick={refreshProfile}>
+            Обновить статус
+          </Button>
+        </PageActions>
+      </PagePanel>
+    );
+  }
+  if (error || (profile && profile.email_verified !== true)) {
+    return (
+      <PagePanel className="pay-form-panel">
+        <PageNotice tone="danger">
+          Не удалось проверить доступ к оформлению проходки.
+        </PageNotice>
+        <PageActions>
+          <Button view="outlined" onClick={refreshProfile}>
+            Повторить
+          </Button>
+        </PageActions>
+      </PagePanel>
+    );
+  }
+  if (!profile) {
+    const next = location.pathname + location.search + location.hash;
+    return (
+      <PagePanel className="pay-form-panel">
+        <PageNotice>
+          Для оформления проходки войди в аккаунт или зарегистрируйся.
+        </PageNotice>
+        <PageActions>
+          <Button
+            view="action"
+            size="l"
+            onClick={() => navigate("/login?next=" + encodeURIComponent(next))}
+          >
+            Войти в аккаунт
+          </Button>
+        </PageActions>
+      </PagePanel>
+    );
+  }
+  if (opened) return <PaymentForm />;
+  return (
+    <PagePanel>
+      <Button view="action" size="l" onClick={() => setOpened(true)}>
+        Оформить проходку
+      </Button>
+    </PagePanel>
+  );
+}
+
+export default function Pay() {
+  const navigate = useNavigate();
   return (
     <PageShell
       eyebrow="JouTak SMP"
@@ -47,50 +176,10 @@ export default function Pay() {
           <Button view="outlined" size="l" onClick={() => navigate("/joutak")}>
             Вернуться к серверу
           </Button>
-          <a
-            className="pay-external-link"
-            href={PAYMENT_FORM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Открыть форму отдельно ↗
-          </a>
         </PageActions>
       </PagePanel>
 
-      <PagePanel className="pay-form-panel">
-        <div className="pay-form-heading">
-          <div>
-            <h2>Форма оплаты</h2>
-            <p>
-              Форма откроется ниже. Если браузер блокирует встроенный контент,
-              используй ссылку «Открыть форму отдельно».
-            </p>
-          </div>
-          <PageNotice tone="info">
-            Платёж оформляется на защищённой странице Яндекс Форм.
-          </PageNotice>
-        </div>
-
-        <div className="pay-frame-shell" aria-busy={!frameReady}>
-          {!frameReady && (
-            <div className="pay-frame-loading" aria-live="polite">
-              <Loader size="l" />
-              <span>Загружаем защищённую форму…</span>
-            </div>
-          )}
-          <iframe
-            className="pay"
-            src={iframeUrl}
-            name="ya-form-6515e3dcd04688fca3cc271b"
-            title="Форма оплаты JouTak"
-            loading="lazy"
-            referrerPolicy="strict-origin-when-cross-origin"
-            sandbox="allow-forms allow-popups allow-same-origin allow-scripts"
-            onLoad={handleFrameLoad}
-          />
-        </div>
-      </PagePanel>
+      <PaymentAccess />
     </PageShell>
   );
 }

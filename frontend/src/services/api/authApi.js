@@ -134,7 +134,13 @@ export async function doLogin({ login, password }) {
 
 export async function doSignupAndLogin({ email, password }) {
   await signupApp({ email, password });
-  await finalizeSessionAuthentication();
+  try {
+    await finalizeSessionAuthentication();
+  } catch (error) {
+    // The account already exists. Retry only the exchange, never signup.
+    error.accountCreated = true;
+    throw error;
+  }
   return {
     status: "authenticated",
     tokens: tokenStore.get(),

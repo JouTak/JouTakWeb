@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,6 +47,17 @@ describe("protected route return path", () => {
       await screen.findByText("/account/security?tab=sessions#current"),
     ).toBeInTheDocument();
     expect(me).not.toHaveBeenCalled();
+  });
+
+  it("retries a transient profile failure without sending the user to login", async () => {
+    tokenStore.set({ session_token: "active" });
+    me.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({
+      email_verified: false,
+    });
+    renderProtectedPage();
+    fireEvent.click(await screen.findByText("Загрузить профиль снова"));
+    expect(await screen.findByText("Protected account")).toBeInTheDocument();
+    expect(me).toHaveBeenCalledTimes(2);
   });
 
   it("does not load account data with an unfinished MFA session", async () => {

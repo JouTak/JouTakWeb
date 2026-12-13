@@ -98,9 +98,12 @@ function extractReauthFlows(error) {
 }
 
 function isUnverifiedEmailError(error) {
+  const data = error?.response?.data;
   return (
     error?.response?.status === 409 &&
-    error?.response?.data?.error_code === "unverified_email"
+    (data?.error_code === "unverified_email" ||
+      (Array.isArray(data?.errors) &&
+        data.errors.some((item) => item?.code === "unverified_email")))
   );
 }
 
@@ -186,7 +189,7 @@ export default function MfaCard({ profile = null }) {
     return () => {
       cancelled = true;
     };
-  }, [add]);
+  }, [add, profile?.email_verified]);
 
   // ── QR code generation ────────────────────────────────────────────────
 

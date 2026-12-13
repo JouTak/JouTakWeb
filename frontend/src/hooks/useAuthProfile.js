@@ -12,6 +12,7 @@ function canLoadProfile() {
 }
 
 export function useAuthProfile(authOpen) {
+  const [revision, setRevision] = useState(0);
   const [state, setState] = useState(() => ({
     profile: null,
     loadingProfile: canLoadProfile(),
@@ -28,9 +29,9 @@ export function useAuthProfile(authOpen) {
         if (active && request === sequence && canLoadProfile()) {
           setState({ profile, loadingProfile: false });
         }
-      } catch {
+      } catch (error) {
         if (active && request === sequence) {
-          setState({ profile: null, loadingProfile: false });
+          setState({ profile: null, loadingProfile: false, error });
         }
       }
     }
@@ -44,7 +45,7 @@ export function useAuthProfile(authOpen) {
       active = false;
       window.removeEventListener(AUTH_STATE_EVENT, onAuthChanged);
     };
-  }, [authOpen]);
+  }, [authOpen, revision]);
 
-  return state;
+  return { ...state, refreshProfile: () => setRevision((value) => value + 1) };
 }

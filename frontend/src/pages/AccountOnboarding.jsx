@@ -16,6 +16,8 @@ import {
   PageShell,
 } from "../components/ui/PageShell.jsx";
 import { me, updateProfile } from "../services/api";
+import { isSafeInternalPath } from "../services/urlSafety";
+import { markPersonalizationNoticeSeen } from "../utils/personalizationNotice";
 import {
   boolToSelect,
   PROFILE_FIELD_LABELS,
@@ -272,8 +274,14 @@ export default function AccountOnboarding() {
     }
   }
 
-  function onSkip() {
-    navigate("/joutak");
+  const next = isSafeInternalPath(location.state?.next)
+    ? location.state.next
+    : null;
+  function leaveOnboarding() {
+    if (isRegistrationCompletion && !profileComplete)
+      markPersonalizationNoticeSeen(profile);
+    if (next) navigate(next, { replace: true });
+    else navigate("/joutak");
   }
 
   if (loading) {
@@ -287,6 +295,24 @@ export default function AccountOnboarding() {
         <PagePanel className={styles.loading} aria-live="polite">
           <Loader size="l" />
           <span>Подготавливаем профиль…</span>
+        </PagePanel>
+      </PageShell>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <PageShell narrow title="Не удалось загрузить профиль">
+        <PagePanel>
+          <Button
+            view="action"
+            onClick={() => {
+              setLoading(true);
+              setLoadRevision((value) => value + 1);
+            }}
+          >
+            Загрузить профиль снова
+          </Button>
         </PagePanel>
       </PageShell>
     );
@@ -309,8 +335,13 @@ export default function AccountOnboarding() {
             Теперь доступны профиль, привязки аккаунтов и персональные функции.
           </p>
           <PageActions>
+            {next && (
+              <Button view="action" size="l" onClick={leaveOnboarding}>
+                Продолжить
+              </Button>
+            )}
             <Button
-              view="action"
+              view={next ? "outlined" : "action"}
               size="l"
               onClick={() => navigate("/account/security")}
             >
@@ -486,8 +517,8 @@ export default function AccountOnboarding() {
         )}
 
         <div className={styles.formFooter}>
-          <Button view="outlined" onClick={onSkip} type="button">
-            Перейти на сайт
+          <Button view="outlined" onClick={leaveOnboarding} type="button">
+            {next ? "Заполнить позже" : "Перейти на сайт"}
           </Button>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {activeStep === 2 && (

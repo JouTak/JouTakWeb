@@ -1,254 +1,271 @@
-import {
-  Button,
-  Label,
-  Loader,
-  TextInput,
-  useToaster,
-} from "@gravity-ui/uikit";
+import { Button, Label, TextInput } from "@gravity-ui/uikit";
 import PropTypes from "prop-types";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { useEmailRefresh } from "../../hooks/useEmailRefresh";
 import {
   changeEmail,
   getEmailStatus,
+  me,
   resendEmailVerification,
 } from "../../services/api";
-import { SectionCard } from "../ui/primitives";
+import { extractErrorMessage } from "../../services/errors";
+import { deliveryMessage, isQueued } from "../../utils/emailDelivery";
+import { PageActions, PageNotice } from "../ui/PageShell";
+import { FormActions, SectionCard } from "../ui/primitives";
 
-const headerStyle = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: 12,
-};
+function useSecondsRemaining(deadline) {
+  const [now, setNow] = useState(Date.now);
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const active = remaining > 0;
+  useEffect(() => {
+    if (!active) return;
+    const tick = () => setNow(Date.now());
+    const immediate = setTimeout(tick, 0);
+    const timer = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(immediate);
+      clearInterval(timer);
+    };
+  }, [active, deadline]);
+  return remaining;
+}
 
-export default function EmailCard({ initialStatus }) {
-  const [email, setEmail] = useState(() => initialStatus?.email || "");
-  const [verified, setVerified] = useState(() => !!initialStatus?.verified);
-  const [pendingEmail, setPendingEmail] = useState(
-    () => initialStatus?.pending_email || "",
+function retryDeadline(response) {
+  const seconds = Number(
+    response.data?.retry_after_seconds || response.headers?.["retry-after"],
   );
-  const [resendTarget, setResendTarget] = useState(
-    () => initialStatus?.resend_target || "",
-  );
-  const [loading, setLoading] = useState(initialStatus === undefined);
-  const [editMode, setEditMode] = useState(false);
-  const [newEmail, setNewEmail] = useState(() => initialStatus?.email || "");
+  return seconds > 0
+    ? Date.now() + seconds * 1000
+    : Date.parse(response.data?.next_allowed_at) || 0;
+}
+
+export default function EmailCard({ profile, pendingAddress, onUpdated }) {
+  const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
-  const { add } = useToaster();
+  const [error, setError] = useState("");
+  const [retryAt, setRetryAt] = useState(0);
+  const refreshing = useRef(false);
+  const { email, email_verified: verified, email_delivery: delivery } = profile;
+  const target = delivery?.email || pendingAddress || (!verified && email);
+  const pending = target && target !== email;
+  const queued = isQueued(delivery);
+  const seconds = useSecondsRemaining(
+    Math.max(retryAt, Date.parse(delivery?.next_allowed_at) || 0),
+  );
+  const message = deliveryMessage(delivery);
+  const heading = useRef(null);
 
-  const applyStatus = useCallback((status = {}) => {
-    setEmail(status.email || "");
-    setVerified(!!status.verified);
-    setPendingEmail(status.pending_email || "");
-    setResendTarget(status.resend_target || "");
-    setNewEmail(status.email || "");
+  useEffect(() => {
+    if (window.location.hash === "#email") {
+      heading.current?.focus();
+    }
   }, []);
 
-  const [previousInput, setPreviousInput] = useState(initialStatus);
-  if (previousInput !== initialStatus) {
-    setPreviousInput(initialStatus);
-    if (initialStatus !== undefined) {
-      applyStatus(initialStatus);
-      setLoading(false);
-    } else {
-      setLoading(true);
+  async function reload() {
+    try {
+      const [current, addresses] = await Promise.all([
+        me(),
+        getEmailStatus().catch(() => null),
+      ]);
+      const { email, email_verified, email_delivery } = current;
+      onUpdated({ email, email_verified, email_delivery }, addresses);
+      setError("");
+    } catch {
+      setError("Не удалось обновить статус почты. Попробуй ещё раз.");
     }
   }
 
-  useEffect(() => {
-    if (initialStatus !== undefined) return undefined;
-    let cancelled = false;
-    async function load() {
-      try {
-        const status = await getEmailStatus();
-        if (cancelled) return;
-        applyStatus(status);
-      } catch {
-        if (cancelled) return;
-        add({
-          name: "email-load-error",
-          title: "Ошибка",
-          content: "Не удалось загрузить статус email",
-          theme: "danger",
-        });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialStatus, add, applyStatus]);
+  async function refresh() {
+    if (busy || refreshing.current) return;
+    refreshing.current = true;
+    setBusy(true);
+    await reload();
+    refreshing.current = false;
+    setBusy(false);
+  }
+  useEmailRefresh(refresh, Boolean(target));
 
   async function onResend() {
     setBusy(true);
+    setError("");
     try {
-      const { message } = await resendEmailVerification(resendTarget);
-      add({
-        name: "email-resend",
-        title: "Подтверждение",
-        content: message || "Письмо отправлено",
-        theme: "success",
-      });
+      const result = await resendEmailVerification();
+      onUpdated({ email_delivery: result.delivery });
+      setRetryAt(0);
     } catch (err) {
-      const errors = err?.response?.data?.errors;
-      const msg =
-        (Array.isArray(errors) &&
-          errors.find(
-            (item) =>
-              item && typeof item.message === "string" && item.message.trim(),
-          )?.message) ||
-        err?.response?.data?.detail ||
-        "Не удалось отправить письмо";
-      add({
-        name: "email-resend-err",
-        title: "Ошибка",
-        content: String(msg),
-        theme: "danger",
-      });
+      const response = err?.response;
+      if (response?.status === 429) {
+        const deadline = retryDeadline(response);
+        setRetryAt(deadline);
+        if (!deadline) setError("Слишком много запросов. Попробуй позже.");
+      } else if (response?.data?.error_code === "EMAIL_ALREADY_VERIFIED") {
+        await reload();
+      } else {
+        setError(
+          "Не удалось запросить письмо. Обнови статус или попробуй ещё раз.",
+        );
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  async function onSave(evt) {
-    evt.preventDefault();
-    if (!newEmail || newEmail === email) {
-      setEditMode(false);
-      return;
-    }
+  async function onSave(event) {
+    event.preventDefault();
     setBusy(true);
+    setError("");
     try {
-      const result = await changeEmail(newEmail);
-      add({
-        name: "email-change",
-        title: "Email",
-        content: result.message || "Проверьте почту для подтверждения",
-        theme: "success",
-      });
-      setEmail(result.email || email);
-      setVerified(!!result.verified);
-      setPendingEmail(result.pending_email || String(newEmail).trim());
-      setResendTarget(
-        result.resend_target || result.pending_email || String(newEmail).trim(),
+      const addresses = await changeEmail(draft);
+      setDraft(null);
+      setRetryAt(0);
+      onUpdated(
+        {
+          email: addresses.email,
+          email_verified: addresses.verified,
+          email_delivery: null,
+        },
+        addresses,
       );
-      setEditMode(false);
+      await reload();
     } catch (err) {
-      const errors = err?.response?.data?.errors;
-      const msg =
-        (Array.isArray(errors) &&
-          errors.find(
-            (item) =>
-              item && typeof item.message === "string" && item.message.trim(),
-          )?.message) ||
-        err?.response?.data?.detail ||
-        "Не удалось изменить email";
-      add({
-        name: "email-change-err",
-        title: "Ошибка",
-        content: String(msg),
-        theme: "danger",
-      });
+      setError(
+        err?.response
+          ? extractErrorMessage(err, "Не удалось изменить адрес.")
+          : "Не удалось изменить адрес. Проверь подключение.",
+      );
     } finally {
       setBusy(false);
     }
   }
-
-  function onCancel() {
-    setEditMode(false);
-    setNewEmail(email || "");
-  }
-
-  const canSave = useMemo(
-    () => !!newEmail && newEmail !== email,
-    [newEmail, email],
-  );
 
   return (
-    <SectionCard>
-      <div style={headerStyle}>
-        <h3 style={{ margin: 0, fontSize: 18 }}>Email</h3>
-        {email ? (
-          verified ? (
-            <Label theme="success">Подтверждён</Label>
-          ) : (
-            <Label theme="danger">Не подтверждён</Label>
-          )
-        ) : null}
+    <SectionCard id="email" style={{ overflowWrap: "anywhere" }}>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+        }}
+      >
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          style={{ margin: 0, fontSize: 18, scrollMarginTop: 120 }}
+        >
+          Email
+        </h3>
+        {email && (
+          <Label theme={verified ? "success" : "warning"}>
+            {verified ? "Подтверждён" : "Не подтверждён"}
+          </Label>
+        )}
       </div>
-
-      {loading ? (
-        <Loader size="m" />
-      ) : (
+      <b>{email || "Адрес не указан"}</b>
+      {pending && (
+        <div>
+          Ожидает подтверждения: <b>{target}</b>
+        </div>
+      )}
+      {message && (
+        <PageNotice
+          tone={
+            delivery.status === "error"
+              ? "danger"
+              : delivery.status === "sent"
+                ? "success"
+                : "info"
+          }
+        >
+          {message}
+        </PageNotice>
+      )}
+      {error && <PageNotice tone="danger">{error}</PageNotice>}
+      {draft === null ? (
         <>
-          {!editMode && (
-            <>
-              <div>
-                <b>{email || "—"}</b>
-              </div>
-              {pendingEmail && (
-                <div style={{ opacity: 0.8 }}>
-                  Ожидает подтверждения: <b>{pendingEmail}</b>
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Button view="outlined" onClick={() => setEditMode(true)}>
-                  Изменить email
-                </Button>
-                {resendTarget && (
-                  <Button view="normal" loading={busy} onClick={onResend}>
-                    Отправить письмо повторно
-                  </Button>
-                )}
-              </div>
-            </>
+          {target && !queued && seconds > 0 && (
+            <span>Повторная отправка через {seconds} с.</span>
           )}
-
-          {editMode && (
-            <form onSubmit={onSave} style={{ display: "grid", gap: 12 }}>
-              <TextInput
-                size="l"
-                label="Новый email"
-                type="email"
-                value={newEmail}
-                onUpdate={setNewEmail}
-                name="joutak__email"
-                autoComplete="email"
-                required
-              />
-              <div
-                style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}
+          <PageActions>
+            {target && (
+              <Button
+                view="normal"
+                disabled={busy || queued || seconds > 0}
+                onClick={onResend}
               >
-                <Button view="flat" onClick={onCancel} disabled={busy}>
-                  Отмена
-                </Button>
-                <Button
-                  view="action"
-                  type="submit"
-                  loading={busy}
-                  disabled={!canSave}
-                >
-                  Сохранить
-                </Button>
-              </div>
-              <div style={{ opacity: 0.75, fontSize: 12 }}>
-                После подтверждения новый адрес станет основным для аккаунта.
-              </div>
-            </form>
-          )}
+                Отправить повторно
+              </Button>
+            )}
+            <Button
+              view="outlined"
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setDraft(email || "");
+              }}
+            >
+              Изменить адрес
+            </Button>
+            <Button view="outlined" loading={busy} onClick={refresh}>
+              Обновить статус
+            </Button>
+          </PageActions>
         </>
+      ) : (
+        <form onSubmit={onSave} style={{ display: "grid", gap: 12 }}>
+          <TextInput
+            size="l"
+            label="Новый email"
+            type="email"
+            value={draft}
+            onUpdate={setDraft}
+            name="joutak__email"
+            autoComplete="email"
+            required
+            disabled={busy}
+          />
+          <FormActions>
+            <Button
+              view="flat"
+              type="button"
+              onClick={() => {
+                setDraft(null);
+                setError("");
+              }}
+              disabled={busy}
+            >
+              Отмена
+            </Button>
+            <Button
+              view="action"
+              type="submit"
+              loading={busy}
+              disabled={
+                !draft.trim() ||
+                draft.trim() === email ||
+                draft.trim() === target
+              }
+            >
+              Сохранить
+            </Button>
+          </FormActions>
+          <span>
+            После подтверждения новый адрес станет основным для аккаунта.
+          </span>
+        </form>
       )}
     </SectionCard>
   );
 }
 
 EmailCard.propTypes = {
-  initialStatus: PropTypes.shape({
+  profile: PropTypes.shape({
     email: PropTypes.string,
-    verified: PropTypes.bool,
-    pending_email: PropTypes.string,
-    resend_target: PropTypes.string,
-  }),
+    email_verified: PropTypes.bool,
+    email_delivery: PropTypes.object,
+  }).isRequired,
+  pendingAddress: PropTypes.string,
+  onUpdated: PropTypes.func.isRequired,
 };

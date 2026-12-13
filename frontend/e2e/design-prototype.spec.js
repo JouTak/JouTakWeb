@@ -348,12 +348,6 @@ test("initial image transfer stays within the responsive budgets", async ({
 for (const width of [320, 768, 1440]) {
   test(`system pages stay usable at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.route("https://forms.yandex.ru/**", (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: "<!doctype html><title>Payment test fixture</title><p>Payment form</p>",
-      }),
-    );
     for (const [path, title] of [
       ["/joutak/pay", "Оплата доступа"],
       ["/session-expired", "Сессия завершена"],
@@ -376,16 +370,11 @@ for (const width of [320, 768, 1440]) {
       ).toBe(true);
       if (path === "/joutak/pay") {
         await expect(
-          page.getByRole("link", { name: "Открыть форму отдельно" }),
-        ).toHaveAttribute(
-          "href",
-          "https://forms.yandex.ru/u/6515e3dcd04688fca3cc271b",
-        );
-        expect(
-          await page
-            .locator("iframe.pay")
-            .evaluate((frame) => frame.clientHeight),
-        ).toBeGreaterThanOrEqual(1500);
+          page.getByRole("button", { name: "Войти в аккаунт" }),
+        ).toBeVisible();
+        await expect(
+          page.locator("iframe.pay, .pay-external-link"),
+        ).toHaveCount(0);
       }
     }
   });

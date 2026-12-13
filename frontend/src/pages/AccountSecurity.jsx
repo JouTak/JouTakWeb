@@ -18,7 +18,6 @@ import {
   StatePage,
 } from "../components/ui/PageShell.jsx";
 import { getEmailStatus, listSessionsHeadless, me } from "../services/api";
-import { needsPersonalization } from "../utils/profileState";
 import styles from "./AccountSecurity.module.css";
 
 function SkeletonCard({ children, minHeight = 160 }) {
@@ -423,43 +422,6 @@ export default function AccountSecurity() {
           </>
         }
       />
-    );
-  }
-
-  if (needsPersonalization(profile)) {
-    return (
-      <PageShell
-        eyebrow="Аккаунт"
-        title="Заверши профиль"
-        description="Базовый аккаунт уже работает, но персональные настройки откроются после двух коротких шагов."
-        contentClassName={styles.accountGrid}
-      >
-        <PagePanel className={styles.panelStack}>
-          <PageNotice tone="warning">
-            Для доступа к аккаунту нужен завершённый профиль
-          </PageNotice>
-          <p className={styles.muted}>
-            Публичные разделы доступны. Профиль, привязки аккаунтов и
-            персональные действия откроются после персонализации.
-          </p>
-          <PageActions>
-            <Button
-              view="action"
-              size="l"
-              onClick={() => navigate("/account/complete-profile")}
-            >
-              Завершить персонализацию
-            </Button>
-            <Button view="outlined" size="l" onClick={() => navigate("/")}>
-              Перейти на сайт
-            </Button>
-          </PageActions>
-        </PagePanel>
-        <EmailCard
-          initialStatus={emailStatus || fallbackEmailStatus(profile)}
-        />
-        <MfaCard profile={profile} />
-      </PageShell>
     );
   }
 

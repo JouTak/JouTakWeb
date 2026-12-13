@@ -78,7 +78,7 @@ function buildProfile(overrides = {}) {
   };
 }
 
-describe("AccountSecurity feature flag rendering", () => {
+describe("AccountSecurity access regardless of profile completion", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     navigate.mockReset();
@@ -95,7 +95,7 @@ describe("AccountSecurity feature flag rendering", () => {
     cleanup();
   });
 
-  it("shows the personalization gate for an account with the UI flag enabled", async () => {
+  it("renders full security settings for an incomplete profile even with personalization UI enabled", async () => {
     me.mockResolvedValue(
       buildProfile({
         personalization_ui_enabled: true,
@@ -109,13 +109,17 @@ describe("AccountSecurity feature flag rendering", () => {
       </MemoryRouter>,
     );
 
+    await waitFor(() => {
+      expect(screen.getByText("account-hero")).toBeInTheDocument();
+    });
     expect(
-      await screen.findByText(
-        "Для доступа к аккаунту нужен завершённый профиль",
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Завершить персонализацию")).toBeInTheDocument();
-    expect(screen.queryByText("account-hero")).toBeNull();
+      screen.queryByText("Для доступа к аккаунту нужен завершённый профиль"),
+    ).toBeNull();
+    expect(screen.getByText("profile-card")).toBeInTheDocument();
+    expect(screen.getByText("email-card")).toBeInTheDocument();
+    expect(screen.getByText("password-card")).toBeInTheDocument();
+    expect(screen.getByText("mfa-card")).toBeInTheDocument();
+    expect(screen.getByText("sessions-card")).toBeInTheDocument();
   });
 
   it("keeps the account page open when the UI flag is disabled", async () => {

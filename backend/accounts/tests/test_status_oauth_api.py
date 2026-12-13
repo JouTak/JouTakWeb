@@ -5,7 +5,6 @@ from unittest.mock import Mock, patch
 from accounts.tests.base import APITestCase
 from core.models import UserProfile, UserSessionMeta
 from django.contrib.auth import get_user_model
-from django.test import override_settings
 from django.utils import timezone
 
 User = get_user_model()
@@ -111,21 +110,6 @@ class AccountStatusAndOAuthApiTests(APITestCase):
             list_providers_mock.return_value,
         )
 
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=True)
-    def test_oauth_link_blocks_incomplete_profile_when_enforced(self) -> None:
-        payload = self.signup_and_auth()
-        response = self.client.get(
-            self.api("/oauth/link/yandex"),
-            **self.auth_headers(payload["session_token"]),
-        )
-        self.assertEqual(response.status_code, 403, response.content)
-        data = response.json()
-        self.assertEqual(
-            data["error_code"], "PROFILE_PERSONALIZATION_REQUIRED"
-        )
-        self.assertIn("PROFILE_FIELDS_INCOMPLETE", data["blocking_reasons"])
-
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=False)
     @patch("accounts.services.oauth.OAuthService.link_provider")
     def test_oauth_link_returns_authorize_url_when_allowed(
         self,
@@ -154,7 +138,6 @@ class AccountStatusAndOAuthApiTests(APITestCase):
             next_path="/account/security",
         )
 
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=False)
     @patch("accounts.services.oauth.OAuthService.link_provider")
     def test_oauth_link_sanitizes_unsafe_next_path(
         self,
@@ -178,7 +161,6 @@ class AccountStatusAndOAuthApiTests(APITestCase):
             next_path="/account/security",
         )
 
-    @override_settings(FF_PROFILE_PERSONALIZATION_ENFORCE=False)
     def test_oauth_link_returns_404_for_unknown_provider(self) -> None:
         payload = self.signup_and_auth()
         response = self.client.get(

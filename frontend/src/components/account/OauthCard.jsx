@@ -89,18 +89,7 @@ export default function OauthCard() {
       const u = new URL(url, window.location.origin);
       const params = Object.fromEntries(u.searchParams.entries());
       submitPost(u.toString(), params);
-    } catch (error) {
-      const response = error?.response?.data;
-      if (response?.error_code === "PROFILE_PERSONALIZATION_REQUIRED") {
-        add({
-          name: "oauth-personalization-required",
-          title: "Сначала заверши персонализацию профиля",
-          content:
-            "Связка внешних аккаунтов доступна после заполнения обязательных полей.",
-          theme: "warning",
-        });
-        return;
-      }
+    } catch {
       add({
         name: "oauth-link-error",
         title: "Ошибка",

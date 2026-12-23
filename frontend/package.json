@@ -87,7 +87,7 @@
     "sharp": "0.35.5",
     "stylelint": "^17.14.1",
     "stylelint-config-standard": "^40.0.0",
-    "vite": "^8.3.5",
+    "vite": "^8.4.5",
     "vitest": "^5.0.5"
   },
   "allowScripts": {

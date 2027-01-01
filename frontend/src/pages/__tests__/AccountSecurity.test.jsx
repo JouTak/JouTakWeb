@@ -41,6 +41,9 @@ vi.mock("../../components/account/EmailCard.jsx", () => ({
 vi.mock("../../components/account/MfaCard.jsx", () => ({
   default: () => <div>mfa-card</div>,
 }));
+vi.mock("../../components/account/nextcloud/NextcloudCard.jsx", () => ({
+  default: () => <div>nextcloud-card</div>,
+}));
 vi.mock("../../components/account/PasswordCard.jsx", () => ({
   default: () => <div>password-card</div>,
 }));
@@ -119,6 +122,7 @@ describe("AccountSecurity access regardless of profile completion", () => {
     expect(screen.getByText("email-card")).toBeInTheDocument();
     expect(screen.getByText("password-card")).toBeInTheDocument();
     expect(screen.getByText("mfa-card")).toBeInTheDocument();
+    expect(screen.getByText("nextcloud-card")).toBeInTheDocument();
     expect(screen.getByText("sessions-card")).toBeInTheDocument();
   });
 

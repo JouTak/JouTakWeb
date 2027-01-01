@@ -5,7 +5,11 @@ vi.mock("../http/client", () => ({
 }));
 
 import { BACKEND_ROOT_URL } from "../http/client";
-import { isSafeInternalPath, sanitizeUrl } from "../urlSafety";
+import {
+  isSafeInternalPath,
+  nextcloudAuthorizationUrl,
+  sanitizeUrl,
+} from "../urlSafety";
 
 describe("sanitizeUrl", () => {
   it("allows backend-relative urls", () => {
@@ -49,4 +53,23 @@ describe("internal return paths", () => {
     "/\n/evil.example",
     "/\t/evil.example",
   ])("rejects %s", (path) => expect(isSafeInternalPath(path)).toBe(false));
+});
+
+describe("nextcloudAuthorizationUrl", () => {
+  it("preserves the OIDC query on the configured endpoint", () => {
+    const url =
+      "https://cloud.joutak.ru/apps/oidc/authorize?state=a%2Fb&code_challenge=abc";
+    expect(nextcloudAuthorizationUrl(url)).toBe(url);
+  });
+
+  it.each([
+    "https://cloud.joutak.ru.example.org/apps/oidc/authorize",
+    "https://cloud.joutak.ru@evil.test/apps/oidc/authorize",
+    "http://cloud.joutak.ru/apps/oidc/authorize",
+    "https://cloud.joutak.ru/apps/oidc/token",
+    "javascript:alert(1)",
+    "/apps/oidc/authorize",
+  ])("rejects %s", (url) => {
+    expect(() => nextcloudAuthorizationUrl(url)).toThrow();
+  });
 });

@@ -1,4 +1,9 @@
 x-backend-environment: &backend-environment
+  NEXTCLOUD_CLIENT_ID: ${NEXTCLOUD_CLIENT_ID:-}
+  NEXTCLOUD_CLIENT_SECRET: ${NEXTCLOUD_CLIENT_SECRET:-}
+  INTEGRATIONS_ENCRYPTION_KEY: ${INTEGRATIONS_ENCRYPTION_KEY:-}
+  NEXTCLOUD_LINK_ENABLED: ${NEXTCLOUD_LINK_ENABLED:-false}
+  NEXTCLOUD_REDIRECT_URI: ${NEXTCLOUD_REDIRECT_URI:-https://joutak.ru/accounts/oidc/nextcloud/login/callback/}
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
   DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
   DJANGO_SETTINGS_MODULE: backend.settings.prod
@@ -128,6 +133,26 @@ services:
       - traefik.http.routers.backend-admin.entrypoints=web
       - traefik.http.routers.backend-admin.service=backend
       - traefik.http.services.backend.loadbalancer.server.port=8000
+
+  integrations-worker:
+    image: ghcr.io/joutak/joutakweb-api:${BACKEND_TAG:-latest}
+    depends_on:
+      backend:
+        condition: service_healthy
+    working_dir: /app/backend
+    entrypoint: ["/usr/bin/tini", "--"]
+    command: ["python", "manage.py", "qcluster"]
+    environment:
+      <<: *backend-environment
+      Q_CLUSTER_NAME: integrations
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "check_integration_worker"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    networks:
+      - joutak_net
 
   backend-maintenance:
     image: ghcr.io/joutak/joutakweb-api:${BACKEND_TAG:-latest}

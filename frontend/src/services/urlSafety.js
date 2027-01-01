@@ -40,3 +40,18 @@ export function sanitizeUrl(u) {
 
   return "";
 }
+
+// Nextcloud is the sole external destination for the OIDC start response.
+export function nextcloudAuthorizationUrl(value) {
+  const url = new URL(value);
+  if (
+    url.origin !== "https://cloud.joutak.ru" ||
+    url.pathname !== "/apps/oidc/authorize" ||
+    url.username ||
+    url.password ||
+    url.hash
+  ) {
+    throw new Error("Invalid Nextcloud authorization URL");
+  }
+  return url.href;
+}

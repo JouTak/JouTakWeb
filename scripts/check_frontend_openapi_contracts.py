@@ -137,6 +137,17 @@ def load_openapi_schema() -> dict[str, Any]:
 
 def build_body_contracts() -> tuple[BodyContract, ...]:
     return (
+        *(
+            BodyContract(
+                "post",
+                f"/api/integrations/nextcloud/{action}",
+                "NextcloudAttemptIn",
+            )
+            for action in ("preview", "confirm", "cancel")
+        ),
+        BodyContract(
+            "post", "/api/integrations/nextcloud/unlink", "NextcloudUnlinkIn"
+        ),
         BodyContract("post", "/api/account/delete", "DeleteAccountIn"),
         BodyContract("patch", "/api/account/profile", "ProfileUpdateIn"),
         BodyContract(
@@ -150,6 +161,9 @@ def build_body_contracts() -> tuple[BodyContract, ...]:
             "ChangePasswordIn",
         ),
         BodyContract("post", "/api/auth/refresh", "TokenRefreshIn"),
+        BodyContract(
+            "post", "/api/integrations/nextcloud/start", "NextcloudStartIn"
+        ),
     )
 
 
@@ -327,6 +341,24 @@ def validate_parameter_contracts(
     return errors
 
 
+def validate_nextcloud_groups(schema: dict[str, Any]) -> list[str]:
+    models = schema.get("components", {}).get("schemas", {})
+    account = models.get("NextcloudAccountOut", {}).get("properties", {})
+    types = account.get("feature_groups", {}).get("anyOf", [])
+    group = models.get("MappedFeatureGroupOut", {})
+    items = {"$ref": "#/components/schemas/MappedFeatureGroupOut"}
+    if (
+        {"type": "array", "items": items} not in types
+        or {"type": "null"} not in types
+        or not {"slug", "name"}.issubset(group.get("required", []))
+    ):
+        return [
+            "NextcloudAccountOut.feature_groups must be nullable "
+            "and contain mapped group names and slugs"
+        ]
+    return []
+
+
 def run_contract_checks() -> tuple[int, list[str]]:
     schema = load_openapi_schema()
     calls = discover_frontend_calls()
@@ -335,6 +367,7 @@ def run_contract_checks() -> tuple[int, list[str]]:
 
     errors = [
         *validate_frontend_calls(schema, calls),
+        *validate_nextcloud_groups(schema),
         *validate_body_contracts(schema, body_contracts),
         *validate_schema_boundary_responses(schema, body_contracts),
         *validate_parameter_contracts(schema, parameter_contracts),

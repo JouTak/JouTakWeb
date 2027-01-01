@@ -47,6 +47,7 @@ class DevSettingsTests(TestCase):
 
         self.assertTrue(dev.DEBUG)
         self.assertFalse(dev.SECURE_SSL_REDIRECT)
+        self.assertIsNone(getattr(dev, "SECURE_PROXY_SSL_HEADER", None))
         self.assertEqual(dev.SECURE_HSTS_SECONDS, 0)
         self.assertFalse(dev.SESSION_COOKIE_SECURE)
         self.assertFalse(dev.CSRF_COOKIE_SECURE)
@@ -70,6 +71,20 @@ class DevSettingsTests(TestCase):
                 for cache_config in dev.CACHES.values()
             )
         )
+
+    def test_local_https_trusts_vite_and_secures_cookies(self) -> None:
+        with patch.dict(
+            os.environ, {"JOUTAK_LOCAL_HTTPS": "true"}, clear=True
+        ):
+            dev = self._import_dev_settings()
+
+        self.assertEqual(
+            dev.SECURE_PROXY_SSL_HEADER, ("HTTP_X_FORWARDED_PROTO", "https")
+        )
+        self.assertTrue(dev.SESSION_COOKIE_SECURE)
+        self.assertTrue(dev.CSRF_COOKIE_SECURE)
+        self.assertTrue(dev.JWT_REFRESH_COOKIE_SECURE)
+        self.assertFalse(dev.LOGGING["loggers"]["django.server"]["propagate"])
 
     def test_hosts_and_origins_can_be_overridden(self) -> None:
         env = {

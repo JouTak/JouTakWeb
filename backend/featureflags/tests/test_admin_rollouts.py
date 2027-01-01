@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import Client, RequestFactory, TestCase, override_settings
+from integrations.models import ExternalGroup
 
 from featureflags.admin import (
     ExperimentAssignmentAdmin,
@@ -767,6 +768,38 @@ class RolloutAdminIntegrationTests(TestCase):
             "method": "totp",
         }
         session.save()
+
+    def test_external_mapping_requires_feature_group_permission(self):
+        target = FeatureGroup.objects.get(slug=DESIGN_TESTER_GROUP_SLUG)
+        grant(
+            self.operator,
+            "integrations.add_externalgroup",
+            "integrations.view_externalgroup",
+            "integrations.change_externalgroup",
+            "integrations.delete_externalgroup",
+        )
+        url = "/admin/integrations/externalgroup/"
+        host = {"HTTP_HOST": "admin.localhost"}
+        data = {
+            "provider": "nextcloud",
+            "gid": "develop",
+            "feature_groups": [target.pk],
+        }
+        self.assertEqual(
+            self.client.post(url + "add/", data, **host).status_code, 403
+        )
+        grant(self.operator, "featureflags.change_featuregroup")
+        response = self.client.post(url + "add/", data, **host)
+        self.assertEqual(response.status_code, 302)
+        group = ExternalGroup.objects.get(gid="develop")
+        self.assertEqual(group.feature_groups.get(), target)
+        response = self.client.post(
+            f"{url}{group.pk}/change/", {"gid": "admin"}, **host
+        )
+        self.assertEqual(response.status_code, 302)
+        group.refresh_from_db()
+        self.assertEqual(group.gid, "develop")
+        self.assertFalse(group.feature_groups.exists())
 
     def rollout_data(self, action: str, *, confirm: bool = False) -> dict:
         data = {

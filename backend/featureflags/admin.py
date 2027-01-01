@@ -52,7 +52,7 @@ from featureflags.registry import (
     is_public_rollout_allowed,
     is_valid_override_value,
 )
-from featureflags.services import get_effective_default
+from featureflags.services import effective_member_count, get_effective_default
 
 User = get_user_model()
 ROLLOUT_REVIEW_SIGNING_SALT = "featureflags.admin.rollout-review.v1"
@@ -127,7 +127,8 @@ def _review_summary(cleaned_data: dict) -> dict[str, str]:
     default = _human_feature_value(feature, get_effective_default(feature))
     if audience == RolloutAudience.GROUP:
         target = ", ".join(
-            f"{group.name} ({group.slug}), участников: {group.members.count()}"
+            f"{group.name} ({group.slug}), участников: "
+            f"{effective_member_count(group)}"
             for group in cleaned_data.get("target_groups") or []
         )
     elif audience == RolloutAudience.USERS:
@@ -959,7 +960,13 @@ class FeatureGroupAdmin(OperationsOnlyAdminMixin, admin.ModelAdmin):
     search_fields = ("name", "slug", "description")
     prepopulated_fields = {"slug": ("name",)}
     autocomplete_fields = ("members",)
+
     readonly_fields = ("created_at", "updated_at")
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name == "members":
+            kwargs["label"] = "Участники, добавленные вручную"
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
 
     def get_queryset(self, request):
         return (
@@ -968,7 +975,7 @@ class FeatureGroupAdmin(OperationsOnlyAdminMixin, admin.ModelAdmin):
             .annotate(_member_count=Count("members", distinct=True))
         )
 
-    @admin.display(description="Участники", ordering="_member_count")
+    @admin.display(description="Назначены вручную", ordering="_member_count")
     def member_count(self, obj) -> int:
         return int(getattr(obj, "_member_count", 0))
 

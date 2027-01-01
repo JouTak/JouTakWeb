@@ -17,3 +17,5 @@ staticfiles
 .env
 .env.*
 *.sqlite3
+
+.local-https

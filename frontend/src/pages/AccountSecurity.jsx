@@ -7,6 +7,7 @@ import AccountHero from "../components/account/AccountHero";
 import DeleteAccountCard from "../components/account/DeleteAccountCard";
 import EmailCard from "../components/account/EmailCard";
 import MfaCard from "../components/account/MfaCard";
+import NextcloudCard from "../components/account/nextcloud/NextcloudCard";
 import PasswordCard from "../components/account/PasswordCard";
 import ProfileCard from "../components/account/ProfileCard";
 import SessionsCard from "../components/account/SessionsCard";
@@ -434,6 +435,7 @@ export default function AccountSecurity() {
     >
       <AccountHero profile={profile} />
       <ProfileCard profile={profile} onUpdated={handleProfileUpdated} />
+      <NextcloudCard />
       <EmailCard initialStatus={emailStatus || fallbackEmailStatus(profile)} />
       <PasswordCard identityHint={profile?.email || profile?.username || ""} />
       <MfaCard profile={profile} />

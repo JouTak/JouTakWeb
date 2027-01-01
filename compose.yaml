@@ -1,4 +1,9 @@
 x-backend-environment: &backend-environment
+  NEXTCLOUD_CLIENT_ID: ${NEXTCLOUD_CLIENT_ID:-}
+  NEXTCLOUD_CLIENT_SECRET: ${NEXTCLOUD_CLIENT_SECRET:-}
+  INTEGRATIONS_ENCRYPTION_KEY: ${INTEGRATIONS_ENCRYPTION_KEY:-}
+  NEXTCLOUD_LINK_ENABLED: ${NEXTCLOUD_LINK_ENABLED:-false}
+  NEXTCLOUD_REDIRECT_URI: ${NEXTCLOUD_REDIRECT_URI:-https://joutak.ru/accounts/oidc/nextcloud/login/callback/}
   # This file is the zero-configuration development stack. Production
   # manifests keep requiring externally managed secrets and HTTPS settings.
   DJANGO_SETTINGS_MODULE: backend.settings.dev
@@ -199,6 +204,34 @@ services:
     # serve; check that the cluster keeps scheduling the dispatcher.
     healthcheck:
       test: ["CMD", "python", "manage.py", "check_email_worker"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 90s
+    volumes:
+      - ./backend:/app/backend:ro
+    networks:
+      - joutak_net
+
+  integrations-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    command: ["python", "manage.py", "qcluster"]
+    working_dir: /app/backend
+    environment:
+      <<: *backend-environment
+      Q_CLUSTER_NAME: integrations
+    # The image healthcheck polls the HTTP port, which the worker does not
+    # serve; check that the cluster keeps scheduling the dispatcher.
+    healthcheck:
+      test: ["CMD", "python", "manage.py", "check_integration_worker"]
       interval: 30s
       timeout: 20s
       retries: 3

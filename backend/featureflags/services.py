@@ -9,7 +9,9 @@ from uuid import uuid4
 from allauth.headless.contrib.ninja.security import x_session_token_auth
 from django.conf import settings
 from django.core import signing
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
+from integrations.services.groups import mapped_group_ids, mapped_user_ids
 from openfeature.evaluation_context import (
     EvaluationContext as OpenFeatureEvaluationContext,
 )
@@ -401,6 +403,19 @@ def _bucket_percent(
     return int(digest[:8], 16) % 100
 
 
+def effective_member_count(group: FeatureGroup) -> int:
+    manual = group.members.order_by().values_list("pk", flat=True)
+    return manual.union(mapped_user_ids(group.pk)).count()
+
+
+def effective_groups(user_id):
+    """Combine manual and current external grants without copying rows."""
+    manual = FeatureGroup.objects.filter(members__pk=user_id).values("pk")
+    return FeatureGroup.objects.filter(
+        Q(pk__in=manual) | Q(pk__in=mapped_group_ids(user_id))
+    )
+
+
 def _rule_matches(
     rule: FeatureRule, context: RequestEvaluationContext
 ) -> bool:
@@ -430,9 +445,7 @@ def _rule_matches(
             return False
         if not group_ids:
             return False
-        return FeatureGroup.objects.filter(
-            pk__in=group_ids, members__pk=user_id
-        ).exists()
+        return effective_groups(user_id).filter(pk__in=group_ids).exists()
     if rule.rule_type == FeatureRuleType.USER_ALLOWLIST:
         return user_id is not None and str(user_id) in {
             str(v) for v in rule.actor_ids
@@ -491,10 +504,8 @@ def _required_group_id_for_context(
         return None
     if slug not in context._required_group_ids:
         context._required_group_ids[slug] = (
-            FeatureGroup.objects.filter(
-                slug=slug,
-                members__pk=context.user_id,
-            )
+            effective_groups(context.user_id)
+            .filter(slug=slug)
             .values_list("pk", flat=True)
             .first()
         )
@@ -716,7 +727,9 @@ def _evaluate_definition(
                 rule=rule,
             ):
                 continue
-            _persist_assignment(feature, context, str(coerced))
+            # A group grant can expire even when the experiment is sticky.
+            if rule.rule_type != FeatureRuleType.GROUP:
+                _persist_assignment(feature, context, str(coerced))
             return coerced, _reason_for_match("rule"), str(coerced)
 
     default_value = _safe_default(feature)

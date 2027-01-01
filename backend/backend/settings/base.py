@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     # Project apps
     "core.apps.CoreConfig",
     "accounts.apps.AccountsConfig",
+    "integrations.apps.IntegrationsConfig",
     "featureflags.apps.FeatureFlagsConfig",
     "bff.apps.BffConfig",
     "observability.apps.ObservabilityConfig",
@@ -218,6 +219,7 @@ FRONTEND_BASE_URL = config(
 )
 _frontend_base = FRONTEND_BASE_URL.rstrip("/")
 HEADLESS_FRONTEND_URLS = {
+    "socialaccount_login_error": f"{_frontend_base}/account/security#linked",
     "account_signup": (f"{_frontend_base}/login"),
     "account_confirm_email": (f"{_frontend_base}/confirm-email?key={{key}}"),
     "account_reset_password": (f"{_frontend_base}/reset-password"),
@@ -433,6 +435,29 @@ YANDEX_SECRET = config("YANDEX_SECRET", default="")
 GITHUB_CLIENT_ID = config("GITHUB_CLIENT_ID", default="")
 GITHUB_SECRET = config("GITHUB_SECRET", default="")
 
+# Optional integration secrets must not prevent ordinary site logins.
+try:
+    apply_env_file_overrides(
+        ("NEXTCLOUD_CLIENT_SECRET", "INTEGRATIONS_ENCRYPTION_KEY")
+    )
+except RuntimeError:
+    NEXTCLOUD_CLIENT_SECRET = INTEGRATIONS_ENCRYPTION_KEY = ""
+else:
+    NEXTCLOUD_CLIENT_SECRET = config("NEXTCLOUD_CLIENT_SECRET", default="")
+    INTEGRATIONS_ENCRYPTION_KEY = config(
+        "INTEGRATIONS_ENCRYPTION_KEY", default=""
+    )
+NEXTCLOUD_CLIENT_ID = config("NEXTCLOUD_CLIENT_ID", default="")
+NEXTCLOUD_LINK_ENABLED = config(
+    "NEXTCLOUD_LINK_ENABLED", default=False, cast=bool
+)
+NEXTCLOUD_REDIRECT_URI = config(
+    "NEXTCLOUD_REDIRECT_URI",
+    default="https://joutak.ru/accounts/oidc/nextcloud/login/callback/",
+)
+
+SOCIALACCOUNT_ADAPTER = "integrations.adapter.IntegrationSocialAccountAdapter"
+
 SOCIALACCOUNT_PROVIDERS = {
     "yandex": {
         "APPS": [
@@ -501,6 +526,7 @@ EMAIL_RESEND_COOLDOWN_SECONDS = config(
 
 # ─── Django Q2 (background email delivery) ─────────────────────────────────
 Q_CLUSTER = {
+    "ALT_CLUSTERS": {"integrations": {"workers": 2}},
     # Do not replay missed schedule ticks after idle or downtime.
     "catch_up": False,
     "name": "joutak_q",

@@ -114,3 +114,14 @@ WEBAUTHN_ADMIN_ORIGINS = base_settings.WEBAUTHN_ADMIN_ORIGINS
 WEBAUTHN_ALLOWED_ORIGINS = base_settings.WEBAUTHN_ALLOWED_ORIGINS
 
 LOGGING = build_logging_config(root_level="DEBUG")
+
+# Only the loopback-only dev launcher enables trust in the Vite proxy.
+if config("JOUTAK_LOCAL_HTTPS", default=False, cast=bool):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    JWT_REFRESH_COOKIE_SECURE = True
+    # Django's development server logs the full callback query by default.
+    LOGGING["loggers"] = {
+        "django.server": {"handlers": [], "propagate": False},
+    }

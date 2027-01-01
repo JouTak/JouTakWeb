@@ -48,7 +48,7 @@ if [[ ${1:-} == browser ]]; then
 fi
 
 # Keep Django credentials and the development database out of the SPA.
-backend() {
+configure_backend() {
     unset DATABASE_URL_FILE DJANGO_SECRET_KEY_FILE
     export DJANGO_SETTINGS_MODULE=backend.settings.dev JOUTAK_LOCAL_HTTPS=true
     export DATABASE_URL="sqlite:///$state/dev.sqlite3" MEDIA_ROOT="$state/media"
@@ -67,10 +67,55 @@ backend() {
         .venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())' > "$state/fernet.key"
     fi
     export INTEGRATIONS_ENCRYPTION_KEY_FILE="$state/fernet.key"
+    if [[ -s "$state/nextcloud.id" && -s "$state/nextcloud.secret" ]]; then
+        export NEXTCLOUD_CLIENT_ID="$(<"$state/nextcloud.id")"
+        export NEXTCLOUD_CLIENT_SECRET_FILE="$state/nextcloud.secret"
+        export NEXTCLOUD_LINK_ENABLED="${NEXTCLOUD_LINK_ENABLED:-true}"
+    fi
+}
+
+backend() {
+    configure_backend
     .venv/bin/python backend/manage.py migrate --noinput
     .venv/bin/python backend/manage.py sync_feature_registry
     exec .venv/bin/python backend/manage.py runserver 127.0.0.1:8000 --noreload
 }
+
+if [[ ${1:-} == worker || ${1:-} == worker-check ]]; then
+    configure_backend
+    export Q_CLUSTER_NAME=integrations
+    export JOUTAK_Q_REDIS_SOCKET="$state/redis/redis.sock"
+    if [[ $1 == worker-check ]]; then
+        exec .venv/bin/python backend/manage.py check_integration_worker --live
+    fi
+    .venv/bin/python backend/manage.py migrate --check
+    mkdir -p "$state/redis"
+    # Private socket only. No network, host ports or credentials in Docker.
+    redis_id=$(docker run -d --rm --name "joutak-integrations-$(id -u)" \
+        --network none --user "$(id -u):$(id -g)" \
+        --mount "type=bind,src=$state/redis,dst=/run/joutak" \
+        redis:7-alpine redis-server --port 0 --save "" --appendonly no \
+        --unixsocket /run/joutak/redis.sock --unixsocketperm 700)
+    worker_pid=""
+    cleanup_worker() {
+        if [[ -n "$worker_pid" ]]; then
+            kill -TERM "$worker_pid" 2>/dev/null || true
+            wait "$worker_pid" || true
+        fi
+        docker stop "$redis_id" >/dev/null || true
+    }
+    trap cleanup_worker EXIT
+    trap 'exit 130' INT TERM
+    for _ in {1..50}; do
+        if [[ -S "$JOUTAK_Q_REDIS_SOCKET" ]]; then break; fi
+        sleep 0.1
+    done
+    [[ -S "$JOUTAK_Q_REDIS_SOCKET" ]] || { echo "Redis socket unavailable" >&2; exit 1; }
+    .venv/bin/python backend/manage.py qcluster &
+    worker_pid=$!
+    wait "$worker_pid"
+    exit
+fi
 
 backend &
 django_pid=$!

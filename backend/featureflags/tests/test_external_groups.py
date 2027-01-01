@@ -33,7 +33,7 @@ class ExternalGroupTests(TestCase):
             account=account, synced_at=timezone.now(), encrypted_data=b"opaque"
         )
         self.group = FeatureGroup.objects.get(slug=DESIGN_TESTER_GROUP_SLUG)
-        self.dev = ExternalGroup.objects.create(gid="develop")
+        self.dev = ExternalGroup.objects.create(gid="develop", is_enabled=True)
         replace_groups(self.snapshot, ["develop", "develop", "EVENTS"])
         self.feature = FeatureDefinition.objects.get(
             key="site_itmocraft_page_version"
@@ -53,13 +53,17 @@ class ExternalGroupTests(TestCase):
         )[self.feature.key]
 
     def test_exact_gid_many_to_many_and_immediate_remapping(self):
-        ExternalGroup.objects.create(gid="DEV").feature_groups.add(self.group)
+        alias = ExternalGroup.objects.create(gid="DEV", is_enabled=True)
+        alias.feature_groups.add(self.group)
         self.assertEqual(self.decision(), "legacy")
         other = FeatureGroup.objects.create(name="Extra", slug="extra")
         self.dev.feature_groups.add(self.group, other)
         self.assertEqual(self.decision(), "v2")
         self.assertFalse(self.group.members.filter(pk=self.user.pk).exists())
-        ExternalGroup.objects.get(gid="EVENTS").feature_groups.add(self.group)
+        events = ExternalGroup.objects.get(gid="EVENTS")
+        events.is_enabled = True
+        events.save()
+        events.feature_groups.add(self.group)
         self.assertCountEqual(
             effective_groups(self.user.pk), [self.group, other]
         )
@@ -67,6 +71,25 @@ class ExternalGroupTests(TestCase):
         self.assertEqual(self.decision(), "v2")
         replace_groups(self.snapshot, ["develop"])
         self.assertEqual(self.decision(), "legacy")
+
+    def test_toggle_preserves_mapping_sync_and_manual_access(self):
+        events = ExternalGroup.objects.get(gid="EVENTS")
+        self.assertFalse(events.is_enabled)
+        events.feature_groups.add(self.group)
+        self.assertEqual(self.decision(), "legacy")
+        self.assertEqual(effective_member_count(self.group), 0)
+        events.is_enabled = True
+        events.save()
+        self.assertEqual(self.decision(), "v2")
+        events.is_enabled = False
+        events.save()
+        replace_groups(self.snapshot, ["EVENTS"])
+        self.assertEqual(self.decision(), "legacy")
+        self.assertEqual(self.snapshot.groups.get(), events)
+        self.assertEqual(events.feature_groups.get(), self.group)
+        self.group.members.add(self.user)
+        self.assertEqual(self.decision(), "v2")
+        self.assertEqual(effective_member_count(self.group), 1)
 
     def test_ttl_without_worker_manual_overlap_and_revocation(self):
         self.dev.feature_groups.add(self.group)

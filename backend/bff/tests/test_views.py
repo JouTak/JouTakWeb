@@ -5,6 +5,7 @@ import sys
 from unittest.mock import patch
 
 from accounts.services.auth import AuthService
+from accounts.services.profile import ProfileService
 from accounts.tests.base import APITestCase
 from django.test.utils import override_settings
 from featureflags.models import (
@@ -118,6 +119,30 @@ class BffViewTests(APITestCase):
         self.assertEqual(document.variant_source, "feature_flag")
         self.assertEqual(document.layout.header_variant, "v2")
         self.assertEqual(document.layout.footer_variant, "v2")
+
+    def test_personal_design_isolated_and_reversible(self):
+
+        tester = self.create_legacy_user()
+        other = self.create_legacy_user()
+        self.group.members.add(tester, other)
+        ProfileService.set_legacy_design(tester, True)
+        self.client.force_login(tester)
+        for page in ("itmocraft", "joutak", "minigames", "contact"):
+            doc = self.get_page(f"/bff/pages/{page}").json()
+            self.assertEqual(doc["variant_source"], "user_preference")
+            self.assertEqual(doc["effective_page_variant"], "legacy")
+            self.assertEqual(doc["layout"]["header_variant"], "legacy")
+            self.assertEqual(doc["layout"]["footer_variant"], "legacy")
+            self.assertTrue(doc["viewer"]["is_authenticated"])
+        self.client.force_login(other)
+        self.assertEqual(
+            self.get_page().json()["effective_page_variant"], "v2"
+        )
+        self.client.force_login(tester)
+        ProfileService.set_legacy_design(tester, False)
+        self.assertEqual(
+            self.get_page().json()["effective_page_variant"], "v2"
+        )
 
     def test_v2_documents_preserve_primary_legacy_user_actions(self):
         user = self.create_legacy_user(email=self.unique_email("actions"))

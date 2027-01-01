@@ -6,7 +6,7 @@ from io import BytesIO
 from typing import Never
 from uuid import uuid4
 
-from accounts.api.errors import raise_field_error
+from accounts.api.errors import raise_field_error, raise_structured_error
 from accounts.services.personalization import personalization_complete
 from core.models import UserProfile
 from django.conf import settings
@@ -16,6 +16,8 @@ from django.core.files.uploadedfile import UploadedFile
 from django.core.files.utils import validate_file_name
 from django.db import transaction
 from django.utils import timezone
+from featureflags.registry import DESIGN_TESTER_GROUP_SLUG
+from featureflags.services import effective_groups
 from ninja.errors import HttpError
 from PIL import Image, UnidentifiedImageError
 
@@ -44,6 +46,25 @@ AVATAR_SAVE_OPTIONS = {
 
 @dataclass(slots=True)
 class ProfileService:
+    @staticmethod
+    def can_preview_design(user: User) -> bool:
+        return effective_groups(user.pk).filter(
+            slug=DESIGN_TESTER_GROUP_SLUG
+        ).exists()
+
+    @staticmethod
+    def set_legacy_design(user: User, enabled: bool) -> None:
+        # Allow resetting a previous choice even after group access expires.
+        if enabled and not ProfileService.can_preview_design(user):
+            raise_structured_error(
+                403,
+                detail="Предпросмотр дизайна недоступен.",
+                error_code="DESIGN_PREVIEW_UNAVAILABLE",
+            )
+        profile = ProfileService.get_or_create_extended_profile(user)
+        profile.prefer_legacy_design = enabled
+        profile.save(update_fields=["prefer_legacy_design", "updated_at"])
+
     @staticmethod
     def _raise_field_error(
         field: str, message: str, code: str = "invalid"

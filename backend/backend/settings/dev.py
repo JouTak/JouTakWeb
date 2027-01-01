@@ -125,3 +125,18 @@ if config("JOUTAK_LOCAL_HTTPS", default=False, cast=bool):
     LOGGING["loggers"] = {
         "django.server": {"handlers": [], "propagate": False},
     }
+
+    # Only this alternate cluster uses Redis. The default queue stays on ORM.
+    _socket = config("JOUTAK_Q_REDIS_SOCKET", default="")
+    if _socket:
+        Q_CLUSTER = {
+            **base_settings.Q_CLUSTER,
+            "ALT_CLUSTERS": {
+                **base_settings.Q_CLUSTER["ALT_CLUSTERS"],
+                "integrations": {
+                    **base_settings.Q_CLUSTER["ALT_CLUSTERS"]["integrations"],
+                    "orm": None,
+                    "redis": {"unix_socket_path": _socket},
+                },
+            },
+        }

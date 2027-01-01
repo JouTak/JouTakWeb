@@ -33,6 +33,7 @@ def _valid_memberships(**filters):
         **filters,
         authorization_required=False,
         synced_at__gt=timezone.now() - GROUP_TTL,
+        groups__is_enabled=True,
         groups__provider=F("account__provider"),
     )
 

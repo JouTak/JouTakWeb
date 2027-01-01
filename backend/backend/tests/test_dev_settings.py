@@ -86,6 +86,25 @@ class DevSettingsTests(TestCase):
         self.assertTrue(dev.JWT_REFRESH_COOKIE_SECURE)
         self.assertFalse(dev.LOGGING["loggers"]["django.server"]["propagate"])
 
+    def test_redis_only_for_local_integration_worker(self):
+        env = {
+            "JOUTAK_LOCAL_HTTPS": "true",
+            "JOUTAK_Q_REDIS_SOCKET": "/tmp/example.sock",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            dev = self._import_dev_settings()
+        self.assertEqual(dev.Q_CLUSTER["orm"], "default")
+        worker = dev.Q_CLUSTER["ALT_CLUSTERS"]["integrations"]
+        self.assertIsNone(worker["orm"])
+        self.assertEqual(
+            worker["redis"]["unix_socket_path"], "/tmp/example.sock"
+        )
+        self.assertEqual(worker["workers"], 2)
+        self.assertNotIn(
+            "redis",
+            dev.base_settings.Q_CLUSTER["ALT_CLUSTERS"]["integrations"],
+        )
+
     def test_hosts_and_origins_can_be_overridden(self) -> None:
         env = {
             "DJANGO_ALLOWED_HOSTS": "custom.localhost,api.custom.localhost",

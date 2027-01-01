@@ -18,6 +18,7 @@ from django.contrib.sessions.backends.db import SessionStore
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
+from featureflags.models import FeatureGroup
 from ninja.errors import HttpError
 from PIL import Image
 
@@ -29,6 +30,35 @@ class AccountApiTests(APITestCase):
         payload = self.signup_and_auth()
         user = User.objects.get(email=payload["email"].lower())
         return user, payload["session_token"]
+
+    def test_design_preference_requires_membership_and_allows_reset(self):
+
+        user, token = self.create_authenticated_user()
+        headers = self.auth_headers(token)
+        path = "/account/design"
+
+        def read():
+            return self.client.get(self.api("/auth/me"), **headers).json()[
+                "prefer_legacy_design"
+            ]
+
+        def update(value):
+            return self.patch_json(
+                path, {"prefer_legacy_design": value}, **headers
+            )
+
+        self.assertIsNone(read())
+        self.assertEqual(update(True).status_code, 403)
+        self.assertEqual(update("false").status_code, 422)
+        group = FeatureGroup.objects.get(slug="website-design-testers")
+        group.members.add(user)
+        self.assertIs(read(), False)
+        self.assertEqual(update(True).status_code, 200)
+        self.assertIs(read(), True)
+        group.members.remove(user)
+        self.assertIs(read(), True)
+        self.assertEqual(update(False).status_code, 200)
+        self.assertIsNone(read())
 
     def _ensure_current_session_key(self) -> str:
         session = self.client.session

@@ -89,7 +89,7 @@ def logout_current(request: HttpRequest, response: HttpResponse) -> OkOut:
 )
 def me(request: HttpRequest) -> ProfileOut:
     user = _require_active_user(request, touch=True)
-    return AuthService.profile(user)
+    return AuthService.profile(user, include_design_preference=True)
 
 
 @auth_router.post(

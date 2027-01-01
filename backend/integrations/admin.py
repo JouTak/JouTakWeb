@@ -10,7 +10,9 @@ class ExternalGroupAdmin(OperationsOnlyAdminMixin, admin.ModelAdmin):
         "featureflags.view_featuregroup",
         "featureflags.change_featuregroup",
     )
-    list_display = ("gid", "provider", "targets")
+    list_display = ("gid", "provider", "targets", "is_enabled")
+    list_editable = ("is_enabled",)
+    list_filter = ("is_enabled",)
     search_fields = ("gid", "feature_groups__name", "feature_groups__slug")
     filter_horizontal = ("feature_groups",)
 

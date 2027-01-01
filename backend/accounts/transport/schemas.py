@@ -204,7 +204,12 @@ class DeleteAccountIn(Schema):
     current_password: str
 
 
+class DesignPreference(Schema):
+    prefer_legacy_design: Annotated[bool, Field(strict=True)]
+
+
 class ProfileOut(Schema):
+    prefer_legacy_design: bool | None = None
     username: str
     email: str
     has_2fa: bool

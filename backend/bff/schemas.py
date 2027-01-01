@@ -199,6 +199,7 @@ class PageDocument(ContractModel):
         "feature_flag",
         "staff_preview",
         "fixed_legacy",
+        "user_preference",
     ]
     layout: LayoutDecision
     viewer: Viewer

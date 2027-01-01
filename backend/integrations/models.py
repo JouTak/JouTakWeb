@@ -115,6 +115,11 @@ class ExternalGroup(models.Model):
         max_length=255,
         help_text="Точный ID с учётом регистра, например develop для DEV.",
     )
+    is_enabled = models.BooleanField(
+        "учитывать в Feature Flags",
+        default=False,
+        help_text="Отключение сохраняет синхронизацию и сопоставления.",
+    )
     feature_groups = models.ManyToManyField(
         "featureflags.FeatureGroup",
         blank=True,

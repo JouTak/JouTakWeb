@@ -16,6 +16,7 @@ from accounts.transport.schemas import (
     REVOKE_REASON_PATTERN,
     AccountStatusOut,
     DeleteAccountIn,
+    DesignPreference,
     ErrorOut,
     OkOut,
     ProfileUpdateIn,
@@ -74,6 +75,26 @@ def _require_authenticated_user(request: HttpRequest) -> User:
     if not user or not getattr(user, "is_authenticated", False):
         raise HttpError(401, "Not authenticated")
     return user
+
+
+@account_router.patch(
+    "/design",
+    response={
+        200: DesignPreference,
+        401: ErrorOut,
+        403: ErrorOut,
+        422: ErrorOut,
+    },
+    operation_id="account_update_design",
+)
+def account_update_design(
+    request: HttpRequest,
+    payload: DesignPreference = BODY_REQUIRED,
+) -> DesignPreference:
+    user = _require_authenticated_user(request)
+    SessionService.assert_session_allowed(request)
+    ProfileService.set_legacy_design(user, payload.prefer_legacy_design)
+    return payload
 
 
 @account_router.patch(

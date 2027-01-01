@@ -54,7 +54,10 @@ class NextcloudUnlinkTests(APITestCase):
         )
         replace_groups(self.snapshot, self.data["groups"])
         self.group = FeatureGroup.objects.create(name="Organizers", slug="org")
-        self.snapshot.groups.get().feature_groups.add(self.group)
+        self.external = self.snapshot.groups.get()
+        self.external.is_enabled = True
+        self.external.save()
+        self.external.feature_groups.add(self.group)
         self.post = self.enterContext(patch("requests.Session.post"))
         self.post.return_value.status_code = 200
 
@@ -67,6 +70,13 @@ class NextcloudUnlinkTests(APITestCase):
             {"account_id": pk or self.account.pk},
             **self.headers,
         )
+
+    def test_disabled_group_still_visible_in_cloud(self):
+        self.external.is_enabled = False
+        self.external.save()
+        info = self.info().json()
+        self.assertEqual(info["groups"], ["EVENTS"])
+        self.assertEqual(info["feature_groups"], [])
 
     def test_info_and_ttl(self):
         response = self.info()

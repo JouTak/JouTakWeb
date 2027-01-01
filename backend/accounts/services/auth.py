@@ -181,6 +181,7 @@ class AuthService:
         user: User,
         *,
         feature_decisions: Mapping[str, bool | str] | None = None,
+        include_design_preference: bool = False,
     ) -> ProfileOut:
         if not user or not getattr(user, "is_authenticated", False):
             raise HttpError(401, "Not authenticated")
@@ -196,7 +197,14 @@ class AuthService:
             profile=extended,
             feature_decisions=feature_decisions,
         )
+        preference = None
+        if include_design_preference and (
+            extended.prefer_legacy_design
+            or ProfileService.can_preview_design(user)
+        ):
+            preference = extended.prefer_legacy_design
         return ProfileOut(
+            prefer_legacy_design=preference,
             username=user.username,
             email=user.email,
             has_2fa=has_2fa,

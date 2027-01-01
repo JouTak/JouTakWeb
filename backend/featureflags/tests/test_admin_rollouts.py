@@ -792,6 +792,21 @@ class RolloutAdminIntegrationTests(TestCase):
         response = self.client.post(url + "add/", data, **host)
         self.assertEqual(response.status_code, 302)
         group = ExternalGroup.objects.get(gid="develop")
+        self.assertFalse(group.is_enabled)
+        response = self.client.post(
+            url,
+            {
+                "form-TOTAL_FORMS": "1",
+                "form-INITIAL_FORMS": "1",
+                "form-0-id": group.pk,
+                "form-0-is_enabled": "on",
+                "_save": "Save",
+            },
+            **host,
+        )
+        self.assertEqual(response.status_code, 302)
+        group.refresh_from_db()
+        self.assertTrue(group.is_enabled)
         self.assertEqual(group.feature_groups.get(), target)
         response = self.client.post(
             f"{url}{group.pk}/change/", {"gid": "admin"}, **host

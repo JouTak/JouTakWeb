@@ -1,7 +1,12 @@
 version: 2
 
-multi-ecosystem-groups:
-  weekly-dependencies:
+# Every ecosystem gets at most two open PRs: one for weekly version updates and
+# one for security fixes. Do not use `multi-ecosystem-groups` here: Dependabot
+# then drops the `security-updates` groups and opens a PR per vulnerable package,
+# and a failure in one ecosystem blocks the weekly PR for all of them.
+updates:
+  - package-ecosystem: npm
+    directory: /frontend
     schedule:
       interval: weekly
       day: monday
@@ -9,31 +14,48 @@ multi-ecosystem-groups:
       timezone: Europe/Moscow
     commit-message:
       prefix: "build(deps)"
-
-updates:
-  - package-ecosystem: npm
-    directory: /frontend
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
     groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
       security-updates:
         applies-to: security-updates
         patterns: ["*"]
 
   - package-ecosystem: uv
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Moscow
+    commit-message:
+      prefix: "build(deps)"
+    ignore:
+      # django-two-factor-auth requires django-phonenumber-field<9.
+      - dependency-name: django-phonenumber-field
+        versions: [">=9"]
     groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
       security-updates:
         applies-to: security-updates
         patterns: ["*"]
 
   - package-ecosystem: github-actions
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Moscow
+    commit-message:
+      prefix: "build(deps)"
     groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
       security-updates:
         applies-to: security-updates
         patterns: ["*"]
@@ -42,22 +64,38 @@ updates:
     directories:
       - /backend
       - /frontend
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Moscow
+    commit-message:
+      prefix: "build(deps)"
     groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
       security-updates:
         applies-to: security-updates
         patterns: ["*"]
 
   - package-ecosystem: docker-compose
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly-dependencies
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Moscow
+    commit-message:
+      prefix: "build(deps)"
     ignore:
       # Major upgrades require migration of existing persistent databases.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]
     groups:
+      version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
       security-updates:
         applies-to: security-updates
         patterns: ["*"]

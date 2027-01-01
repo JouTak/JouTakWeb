@@ -91,7 +91,6 @@ class UserProfile(models.Model):
         on_delete=models.CASCADE,
         related_name="extended_profile",
     )
-    prefer_legacy_design = models.BooleanField(default=False)
     vk_username = models.CharField(max_length=128, blank=True, default="")
     minecraft_nick = models.CharField(max_length=16, blank=True, default="")
     minecraft_has_license = models.BooleanField(null=True, blank=True)

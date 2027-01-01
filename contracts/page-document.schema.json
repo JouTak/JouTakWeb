@@ -993,8 +993,7 @@
         "default",
         "feature_flag",
         "staff_preview",
-        "fixed_legacy",
-        "user_preference"
+        "fixed_legacy"
       ],
       "title": "Variant Source",
       "type": "string"

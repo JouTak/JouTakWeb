@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from accounts.services.auth import AuthService
-from core.models import UserProfile
 from django.http import HttpRequest
 from featureflags.registry import (
     PERSONALIZATION_FLAG_KEYS,
@@ -109,21 +108,8 @@ def build_page_document(
     header_variant = _safe_variant(decisions["site_header_version"])
     footer_variant = _safe_variant(decisions["site_footer_version"])
 
-    # A personal preview can only downgrade the resolved design.
-    prefer_legacy = (
-        context.user_id is not None
-        and "v2" in (page_variant, header_variant, footer_variant)
-        and UserProfile.objects.filter(
-            user_id=context.user_id, prefer_legacy_design=True
-        ).exists()
-    )
-    if prefer_legacy:
-        page_variant = header_variant = footer_variant = "legacy"
-
     if fixed_legacy:
         source = "fixed_legacy"
-    elif prefer_legacy:
-        source = "user_preference"
     elif staff_preview and page_variant == "v2":
         source = "staff_preview"
     elif page_variant == "v2":

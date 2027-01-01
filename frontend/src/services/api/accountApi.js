@@ -133,10 +133,3 @@ export async function updateProfile(payload = {}) {
 
   return data;
 }
-
-export async function updateDesignPreference(preferLegacy) {
-  const { data } = await sessionPatch("/account/design", {
-    prefer_legacy_design: preferLegacy,
-  });
-  return data;
-}

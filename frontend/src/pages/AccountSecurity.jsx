@@ -5,7 +5,6 @@ import { useNavigate } from "react-router-dom";
 
 import AccountHero from "../components/account/AccountHero";
 import DeleteAccountCard from "../components/account/DeleteAccountCard";
-import DesignPreferenceCard from "../components/account/DesignPreferenceCard";
 import EmailCard from "../components/account/EmailCard";
 import MfaCard from "../components/account/MfaCard";
 import NextcloudCard from "../components/account/nextcloud/NextcloudCard";
@@ -298,16 +297,6 @@ export default function AccountSecurity() {
     setProfile((current) => (current ? { ...current, ...patch } : current));
   }, []);
 
-  const refreshDesignPreference = useCallback(async () => {
-    try {
-      const data = await me();
-      handleProfileUpdated({ prefer_legacy_design: data.prefer_legacy_design });
-    } catch {
-      // Membership may have changed. Recheck on the next visit.
-      handleProfileUpdated({ prefer_legacy_design: null });
-    }
-  }, [handleProfileUpdated]);
-
   const loadAccountData = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
@@ -446,13 +435,7 @@ export default function AccountSecurity() {
     >
       <AccountHero profile={profile} />
       <ProfileCard profile={profile} onUpdated={handleProfileUpdated} />
-      {typeof profile.prefer_legacy_design === "boolean" && (
-        <DesignPreferenceCard
-          checked={profile.prefer_legacy_design}
-          onUpdated={handleProfileUpdated}
-        />
-      )}
-      <NextcloudCard onChanged={refreshDesignPreference} />
+      <NextcloudCard />
       <EmailCard initialStatus={emailStatus || fallbackEmailStatus(profile)} />
       <PasswordCard identityHint={profile?.email || profile?.username || ""} />
       <MfaCard profile={profile} />

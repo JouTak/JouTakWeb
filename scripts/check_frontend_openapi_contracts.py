@@ -149,7 +149,6 @@ def build_body_contracts() -> tuple[BodyContract, ...]:
             "post", "/api/integrations/nextcloud/unlink", "NextcloudUnlinkIn"
         ),
         BodyContract("post", "/api/account/delete", "DeleteAccountIn"),
-        BodyContract("patch", "/api/account/design", "DesignPreference"),
         BodyContract("patch", "/api/account/profile", "ProfileUpdateIn"),
         BodyContract(
             "post",

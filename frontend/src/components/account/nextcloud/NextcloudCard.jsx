@@ -245,7 +245,7 @@ function CloudFlow({ attempt, finish, callback }) {
   );
 }
 
-export default function NextcloudCard({ onChanged } = {}) {
+export default function NextcloudCard() {
   const { search, hash, pathname } = useLocation();
   const navigate = useNavigate();
   const [notice, setNotice] = useState("");
@@ -259,7 +259,6 @@ export default function NextcloudCard({ onChanged } = {}) {
   const finish = useCallback(
     (message = "") => {
       setNotice(message);
-      if (message) void onChanged?.();
       const rest = new URLSearchParams(search);
       rest.delete("link");
       rest.delete("attempt");
@@ -272,7 +271,7 @@ export default function NextcloudCard({ onChanged } = {}) {
         setRevision((value) => value + 1);
       }
     },
-    [navigate, pathname, search, hash, onChanged],
+    [navigate, pathname, search, hash],
   );
 
   useEffect(() => {
